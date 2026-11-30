@@ -29,13 +29,16 @@ No special hardware, no SAN, no NFS. Just the disks already attached to your nod
 
 ## My setup
 
-I run one node today, so one disk holds all of the cluster's storage:
+I run two nodes today, and each one gives Longhorn one disk:
 
 | Node | Role | Disk | Tags |
 |------|------|------|------|
 | `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
+| `intel-w-acemagic` (Dell laptop) | Worker | 928 GiB at `/var/lib/longhorn` | - |
 
-It used to be three. `intel-c-firewall` and `intel-w-acemagic` both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. The default replica count is still 2, but with one node there's nowhere for the second copy to land. Every volume runs degraded on a single copy.
+It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy.
+
+Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, volumes are going back to 2 replicas, one per node. Longhorn is still rebuilding them onto the Dell. `media-storage` stays at 1 replica by design.
 
 Longhorn runs a manager pod on each node, which handles scheduling replicas, monitoring disk health, and coordinating volume attachments.
 
