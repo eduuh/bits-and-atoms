@@ -34,7 +34,7 @@ I run two nodes today, and each one gives Longhorn one disk:
 | Node | Role | Disk | Tags |
 |------|------|------|------|
 | `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
-| `intel-w-acemagic` (Dell laptop) | Worker | 928 GiB at `/var/lib/longhorn` | - |
+| `intel-w-acemagic` (Dell laptop) | Worker | 928 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
 
 It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy.
 

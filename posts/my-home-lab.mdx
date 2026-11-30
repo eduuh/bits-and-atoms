@@ -28,7 +28,7 @@ My cluster runs on two nodes today, a bare metal AMD mini PC and an old Dell lap
 | Node | Role | CPU | RAM | Longhorn disk |
 |------|------|-----|-----|---------------|
 | amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
-| intel-w-acemagic (Dell laptop) | Worker | Intel Core i7, 8th gen | - | 928 GiB |
+| intel-w-acemagic (Dell laptop) | Worker | 8 threads (Core i7, 8th gen) | 23.1 GiB | 928 GiB |
 
 The AMD box sits at `10.10.0.200` and runs the control plane on its own. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
 
