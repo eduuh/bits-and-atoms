@@ -23,13 +23,16 @@ For details on the physical machines, check out [Homelab Hardware](/blog/homelab
 
 ## The hardware
 
-My cluster runs on one node today, a bare metal AMD mini PC:
+My cluster runs on two nodes today, a bare metal AMD mini PC and an old Dell laptop:
 
 | Node | Role | CPU | RAM | Longhorn disk |
 |------|------|-----|-----|---------------|
 | amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
+| intel-w-acemagic (Dell laptop) | Worker | Intel Core i7, 8th gen | - | 928 GiB |
 
-It sits at `10.10.0.200` and runs the control plane and every workload. It used to have company. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
+
+The Dell took the ACEMAGIC's place. It runs the same Talos worker config the ACEMAGIC used, so it still shows up as `intel-w-acemagic`. Its built-in network port has no link, so it's on a USB Ethernet adapter, and OPNsense reserves `10.10.0.201` for it. The battery holds about 10% of its design capacity. That's no UPS. The house inverter backup is what protects it.
 
 The Glovary mini PC that hosted that VM still runs Proxmox. OPNsense and Home Assistant are VMs on it, and Pi-hole 2 is an LXC.
 
@@ -41,7 +44,7 @@ Idles at 50W total. The electricity bill barely notices.
 
 Instead of a traditional Linux distribution, I run [Talos Linux](https://www.talos.dev/), an immutable, API-managed OS designed for Kubernetes.
 
-**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades are one `talosctl upgrade`. On one node that still means everything goes down while it reboots.
+**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades are one `talosctl upgrade`. There's still only one control plane node, so upgrading it takes the API down while it reboots.
 
 That sounds annoying until you live with it. Then it's calm. Nothing to forget to patch, nothing to half-configure.
 
@@ -106,7 +109,7 @@ Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-With one node, though, there's nowhere for the second replica to go. Every volume runs degraded on a single copy. So the backups are what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and Longhorn is rebuilding the second replicas onto it. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
 
 I've already needed them. The ACEMAGIC died in the middle of a rebuild, and in November 2026 I restored the volumes from those backups.
 
@@ -210,7 +213,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
 
-For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. I'd planned to swap it in for `intel-w-acemagic`, which had the lowest compute of the three nodes. The ACEMAGIC died before I got to it.
+For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. I'd planned to swap it in for `intel-w-acemagic`, which had the lowest compute of the three nodes. The ACEMAGIC died before I got to it. The Dell went in anyway, as the second node.
 
 ![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
 
