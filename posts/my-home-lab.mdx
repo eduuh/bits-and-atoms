@@ -41,7 +41,7 @@ Idles at 50W total. The electricity bill barely notices.
 
 Instead of a traditional Linux distribution, I run [Talos Linux](https://www.talos.dev/), an immutable, API-managed OS designed for Kubernetes.
 
-**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades roll out automatically without downtime.
+**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades are one `talosctl upgrade`. On one node that still means everything goes down while it reboots.
 
 That sounds annoying until you live with it. Then it's calm. Nothing to forget to patch, nothing to half-configure.
 
@@ -85,7 +85,7 @@ Since this is bare metal (no cloud load balancers), I use [MetalLB](https://meta
 
 All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingress-nginx/) running as a DaemonSet. Every service gets:
 
-- HTTPS with auto-provisioned Let's Encrypt certificates
+- HTTPS from one Let's Encrypt wildcard certificate, copied into each namespace by reflector
 - A subdomain under `*.eduuh.com`
 - Proper headers and timeouts for large file uploads
 
@@ -140,7 +140,6 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | Service | Role |
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
-| [Nextcloud](https://nextcloud.com/) | File sync and collaboration |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager. Parked (scaled to 0) while I move to 1Password |
 | [n8n](https://n8n.io/) | Workflow automation |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
@@ -151,7 +150,6 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Glance](https://github.com/glanceapp/glance) | Dashboard with service monitoring |
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
-| [Uptime Kuma](https://github.com/louislam/uptime-kuma) | Status monitoring |
 
 ### The dashboard
 
@@ -188,7 +186,6 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Radarr | radarr.eduuh.com | Movie automation |
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
-| Nextcloud | nextcloud.eduuh.com | Files |
 | Vaultwarden | bitwarden.eduuh.com | Passwords (parked) |
 | n8n | n8n.eduuh.com | Automation |
 | Memos | memos.eduuh.com | Notes |
