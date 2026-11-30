@@ -23,19 +23,17 @@ For details on the physical machines, check out [Homelab Hardware](/blog/homelab
 
 ## The hardware
 
-My cluster runs on compact, power-efficient mini PCs:
+My cluster runs on one node today, a bare metal AMD mini PC:
 
-| Node | Role | CPU | RAM | Purpose |
-|------|------|-----|-----|---------|
-| intel-c-firewall | Control Plane | 4 cores | 8 GB | Kubernetes API, etcd (no workloads) |
-| amd-w-minipc | Worker | 16 cores | 13 GB | Primary workloads |
-| intel-w-acemagic | Worker | 4 cores | 16 GB | Storage-heavy workloads |
+| Node | Role | CPU | RAM | Longhorn disk |
+|------|------|-----|-----|---------------|
+| amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
 
-The `intel-c-firewall` node runs as a VM on Proxmox, hosted on a Glovary mini PC that also runs an OPNsense VM (firewall) and Pi-hole DNS. The other two nodes (`amd-w-minipc` and `intel-w-acemagic`) are bare metal mini PCs.
+It sits at `10.10.0.200` and runs the control plane and every workload. It used to have company. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
 
-**Total resources:** 24 CPU cores, ~35 GB RAM, ~2.1 TB storage
+The Glovary mini PC that hosted that VM still runs Proxmox. OPNsense and Home Assistant are VMs on it, and Pi-hole 2 is an LXC.
 
-All nodes hang off an unmanaged switch. No VLANs, no fancy segmentation, just flat networking that works.
+The network isn't flat any more. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
 Idles at 50W total. The electricity bill barely notices.
 
@@ -48,9 +46,9 @@ Instead of a traditional Linux distribution, I run [Talos Linux](https://www.tal
 That sounds annoying until you live with it. Then it's calm. Nothing to forget to patch, nothing to half-configure.
 
 Current versions:
-- Talos: v1.11.5
-- Kubernetes: v1.34.1
-- containerd: v2.1.5
+- Talos: v1.13.9
+- Kubernetes: v1.36.3
+- containerd: v2.2.7
 
 ## GitOps with Flux
 
@@ -60,12 +58,12 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 2. Flux watches the repo and automatically applies changes
 3. Secrets are encrypted with [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age), with some stored in [1Password](https://1password.com/)
 
-<GitHubRepo repo="eduuh/kube-homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
+<GitHubRepo repo="eduuh/homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
 
 ```
 cluster/
 ├── apps/           # Application deployments
-├── networking/     # Ingress, DNS, load balancing
+├── networking/     # Ingress, load balancing
 ├── storage/        # Longhorn configuration
 ├── cert-manager/   # TLS certificates
 ├── monitoring/     # Prometheus stack
@@ -80,9 +78,8 @@ When I want to deploy something new, I commit YAML to the repo and push. Flux ha
 
 Since this is bare metal (no cloud load balancers), I use [MetalLB](https://metallb.universe.tf/) in Layer 2 mode to assign external IPs to services:
 
-- IP Pool: `10.0.0.53-10.0.0.60`
-- Ingress Controller: `10.0.0.54`
-- Pi-hole DNS: `10.0.0.55`
+- IP Pool: `10.10.0.53-10.10.0.60`
+- Ingress Controller: `10.10.0.54`
 
 ### Ingress: nginx
 
@@ -92,22 +89,26 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 - A subdomain under `*.eduuh.com`
 - Proper headers and timeouts for large file uploads
 
-### DNS: Pi-hole and CoreDNS
+### DNS: two Pi-holes, outside the cluster
 
-I run a split DNS setup:
+DNS doesn't run in the cluster. Two Pi-holes handle it: Pi-hole 1 on a Raspberry Pi (`10.10.0.105`), which also runs Solar Assistant, and Pi-hole 2 in an LXC on Proxmox (`10.10.0.106`). DHCP hands out Pi-hole 2 first.
+
+Both do split horizon:
 
 ```
-Client → Pi-hole (10.0.0.55) → CoreDNS (10.0.0.53) for *.eduuh.com
-                             → Cloudflare (1.1.1.1) for public domains
+*.eduuh.com          → 10.10.0.54 (ingress)
+eduuh.com, www       → public DNS
 ```
 
-Pi-hole blocks ads and tracking at the DNS level, while CoreDNS resolves internal services.
+Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and External-DNS in the cluster for the internal names. Both came out in the August 2026 DNS rework. The wildcard on the Pi-holes does that job now.
 
 ## Storage: Longhorn
 
-My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage across the cluster, with 2-3 replicas of each volume spread over nodes, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
+My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-If a node dies, the data is still available on the others. Off-cluster backups are next on my list. I haven't spent enough time with Longhorn's recurring backup jobs yet.
+With one node, though, there's nowhere for the second replica to go. Every volume runs degraded on a single copy. So the backups are what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, and in November 2026 I restored the volumes from those backups.
 
 ## What I self-host
 
@@ -140,7 +141,7 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
 | [Nextcloud](https://nextcloud.com/) | File sync and collaboration |
-| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager |
+| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager. Parked (scaled to 0) while I move to 1Password |
 | [n8n](https://n8n.io/) | Workflow automation |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
 
@@ -188,7 +189,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
 | Nextcloud | nextcloud.eduuh.com | Files |
-| Vaultwarden | bitwarden.eduuh.com | Passwords |
+| Vaultwarden | bitwarden.eduuh.com | Passwords (parked) |
 | n8n | n8n.eduuh.com | Automation |
 | Memos | memos.eduuh.com | Notes |
 | Glance | glance.eduuh.com | Dashboard |
@@ -212,7 +213,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
 
-For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. The plan is to swap it in for `intel-w-acemagic`, which has the lowest compute of the three nodes, and find a new role for the ACEMAGIC.
+For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. I'd planned to swap it in for `intel-w-acemagic`, which had the lowest compute of the three nodes. The ACEMAGIC died before I got to it.
 
 ![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
 
@@ -222,7 +223,6 @@ Splitting bulk media off the cluster would ease both performance and backups. Mo
 
 - Hardware transcoding for Jellyfin (Intel QuickSync)
 - Automated backups to off-site storage
-- Home Assistant for smart home integration
 - More n8n workflows
 
 ---
