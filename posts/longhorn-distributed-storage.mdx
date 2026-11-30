@@ -2,8 +2,9 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
+updatedAt: '2026-11-30'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears for nine days.
-image: /images/longhorn-distributed-storage/cover.webp
+image: /images/covers/longhorn-distributed-storage.webp
 tags:
   - Kubernetes
   - Storage
@@ -28,13 +29,13 @@ No special hardware, no SAN, no NFS. Just the disks already attached to your nod
 
 ## My setup
 
-I run three nodes, each contributing storage to the cluster:
+I run one node today, so one disk holds all of the cluster's storage:
 
 | Node | Role | Disk | Tags |
 |------|------|------|------|
-| `intel-c-firewall` | Control plane | NVMe (system disk) | `nvme`, `fast` |
-| `amd-w-minipc` | Worker | NVMe (system disk) | `nvme`, `fast` |
-| `intel-w-acemagic` | Worker | NVMe (system disk) | `nvme`, `fast` |
+| `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
+
+It used to be three. `intel-c-firewall` and `intel-w-acemagic` both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. The default replica count is still 2, but with one node there's nowhere for the second copy to land. Every volume runs degraded on a single copy.
 
 Longhorn runs a manager pod on each node, which handles scheduling replicas, monitoring disk health, and coordinating volume attachments.
 
@@ -186,7 +187,15 @@ spec:
 
 Snapshots every 6 hours, retaining the last 8. This protects against accidental deletion and allows rollbacks, but snapshots are local. They live on the same nodes as the data itself.
 
-For true disaster recovery, Longhorn can push backups to S3-compatible storage or NFS. That's next on my list.
+For true disaster recovery, Longhorn can push backups to S3-compatible storage or NFS. I use NFS. A backup runs every night at 02:00 UTC, keeps 7 dailies and 4 weeklies, and lands on its own disk on the Proxmox box:
+
+```
+nfs://10.10.0.2:/srv/longhorn-backup
+```
+
+A daily check on Proxmox (`nethealth`) looks at how fresh the backups are and pushes any failure to my phone through ntfy.
+
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, and in November 2026 I restored the volumes from these backups.
 
 ## What works well
 
@@ -208,6 +217,6 @@ My rule for the homelab: **data-recovery over reliability**. Services can go dow
 
 Longhorn fits that. Replication means a hardware failure isn't a data loss. Snapshots mean a mistake is recoverable. The distributed architecture means I don't need a NAS or a SAN.
 
-It's not enterprise storage. For a three-node homelab on mini PCs, surviving a nine-day node outage without losing a byte is enough proof it's the right call.
+It's not enterprise storage. For a homelab on mini PCs, surviving a nine-day node outage without losing a byte is enough proof it's the right call.
 
-<GitHubRepo repo="eduuh/kube-homelab" description="My homelab GitOps repo. Longhorn config lives in cluster/storage/" />
+<GitHubRepo repo="eduuh/homelab" description="My homelab GitOps repo. Longhorn config lives in cluster/storage/" />

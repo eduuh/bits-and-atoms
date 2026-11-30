@@ -2,11 +2,12 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-08-14'
+updatedAt: '2026-11-30'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them eighteen months later.
-image: /images/homelab-hardware/cover.webp
+image: /images/covers/homelab-hardware.webp
+imageLight: /images/covers/homelab-hardware.light.webp
 tags:
   - Self-Hosted
 published: true
@@ -15,32 +16,15 @@ series:
   order: 1
 ---
 
-<Callout type="warning" title="Update, August 2026: one of these three is left">
+Before diving into software and services, let's talk hardware. My homelab started on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
 
-This post is still an accurate record of what I bought and what it cost. It is
-no longer an accurate description of my homelab.
-
-| Box | Where it ended up |
-|---|---|
-| Glovary | Alive, and now doing all the work. Proxmox on bare metal, OPNsense as a VM. |
-| AMD mini PC | Rebuilt as a desktop. Out of the lab. |
-| ACEMAGIC | Dead. |
-
-The Kubernetes cluster these were bought for is gone. [My Home Lab](/blog/my-home-lab)
-covers why. The network topology section below has been rewritten, because that
-part changed the most.
-
-</Callout>
-
-Before diving into software and services, let's talk hardware. My homelab runs on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
-
-## The firewall and control plane: Glovary
+## The firewall and Proxmox host: Glovary
 
 ![Glovary back panel with 4 ethernet ports](/images/Screenshot%202026-01-13%20at%2023.59.48.png)
 
 ![Glovary front panel](/images/Screenshot%202026-01-14%20at%2000.00.18.png)
 
-This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. On the same box, I run Proxmox to host a VM that acts as the Kubernetes control plane (`intel-c-firewall`).
+This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC. It used to host the Kubernetes control plane VM (`intel-c-firewall`) too. That VM is gone.
 
 **Specs:**
 - CPU: Intel N100 (4 cores)
@@ -49,9 +33,9 @@ This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
-The N100 handles firewall duties and the Kubernetes API server with headroom to spare.
+The N100 handled firewall duties and the Kubernetes API server with headroom to spare.
 
-## The primary worker: AMD mini PC
+## The cluster node: AMD mini PC
 
 ![AMD mini PC](/images/Screenshot%202026-01-14%20at%2001.20.23.png)
 
@@ -59,7 +43,7 @@ The N100 handles firewall duties and the Kubernetes API server with headroom to 
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it carries most of the application workloads.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and today it's the only node in the cluster. It runs the control plane and every workload.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
@@ -70,11 +54,11 @@ This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it carries most of
 
 The 2.5GbE port matters. Storage traffic between nodes saturates gigabit easily.
 
-## The storage worker: ACEMAGIC
+## The storage worker that died: ACEMAGIC
 
 ![ACEMAGIC mini PC with display](/images/Screenshot%202026-01-14%20at%2001.18.46.png)
 
-The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and temperatures. It handles the storage-heavy workloads.
+The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and temperatures. It handled the storage-heavy workloads until it died in September 2026.
 
 **Specs:**
 - CPU: Intel (4 cores)
@@ -83,7 +67,7 @@ The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and 
 - Network: 2.5GbE
 - Cost: 25,000 KSH
 
-The extra RAM is useful for Longhorn caching and storage operations.
+The extra RAM was useful for Longhorn caching and storage operations.
 
 ## Why mini PCs?
 
@@ -92,8 +76,8 @@ The extra RAM is useful for Longhorn caching and storage operations.
 ## Network topology
 
 Rewritten August 2026. The original version of this section described three nodes
-on a flat network, an unmanaged switch, and no segmentation at all. With two nodes
-gone, the network turned into the interesting part of the lab.
+on a flat network, an unmanaged switch, and no segmentation at all. With the cluster
+down to one node, the network turned into the interesting part of the lab.
 
 The Glovary's four NICs are what make this work on one box. I pass one through to
 OPNsense for WAN and bridge the rest in Proxmox.
@@ -109,7 +93,7 @@ Glovary ── nic1 → PCI passthrough → OPNsense WAN
                          ├─ Proxmox        10.10.0.2
                          ├─ Pi-hole LXC    10.10.0.106
                          │
-                         └─ VLAN 30 tagged → MikroTik RB2011
+                         └─ VLAN 30 tagged → MikroTik hEX RB750Gr3
                                               │
                                               └─ IOT 10.30.0.1/24
 ```
@@ -159,7 +143,7 @@ and a fraction of what a rack server would pull.
 
 | Component | Cost (KSH) |
 |-----------|-----------|
-| Glovary mini PC (firewall + control plane host) | 42,000 |
+| Glovary mini PC (firewall + Proxmox host) | 42,000 |
 | AMD mini PC (primary worker) | 40,000 |
 | ACEMAGIC mini PC (storage worker) | 25,000 |
 | 2x Samsung 980 NVMe (1 TB each) | 26,000 |
@@ -176,14 +160,14 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 
 ## What I'd change
 
-**More RAM on the control plane.** 8 GB works today, 16 GB would breathe easier as services pile up. Matching NICs would simplify the mental model: consistent 2.5GbE across every node. NVMe everywhere too. A couple of boxes still run SATA SSDs, and etcd plus database workloads notice the difference.
+**More RAM on the Glovary.** 8 GB works today, 16 GB would breathe easier as services pile up. Matching NICs would simplify the mental model: consistent 2.5GbE across every node. NVMe everywhere too. A couple of boxes still run SATA SSDs, and etcd plus database workloads notice the difference.
 
 ## Next steps
 
 <Callout type="info" title="Written January 2026: here is how it actually went">
 
 The ACEMAGIC did not get repurposed. It died. The Dell laptop is still sitting in a
-drawer, still unassigned, and there is no longer a cluster to add it to.
+drawer, still unassigned.
 
 Worth leaving in as a reminder that "next steps" in a homelab post are a wish list,
 not a roadmap.
@@ -202,4 +186,4 @@ The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the two Samsung 980 NV
 
 The plan: max out what the existing nodes can hold before looking at a dedicated NAS. 12TB of headroom should get me a long way.
 
-[My Home Lab](/blog/my-home-lab) covers the software stack that used to run on this hardware, and why it is gone. [The same repo](https://github.com/eduuh/kube-homelab) now holds network configuration instead of Kubernetes manifests.
+[My Home Lab](/blog/my-home-lab) covers the software stack that runs on this hardware. [The repo](https://github.com/eduuh/homelab) holds both the Kubernetes manifests and the network configuration.
