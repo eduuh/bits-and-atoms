@@ -43,7 +43,7 @@ The N100 handled firewall duties and the Kubernetes API server with headroom to 
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and today it's the only node in the cluster. It runs the control plane and every workload.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is the Dell laptop, a worker.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
@@ -77,7 +77,7 @@ The extra RAM was useful for Longhorn caching and storage operations.
 
 Rewritten August 2026. The original version of this section described three nodes
 on a flat network, an unmanaged switch, and no segmentation at all. With the cluster
-down to one node, the network turned into the interesting part of the lab.
+down to one node back then, the network turned into the interesting part of the lab.
 
 The Glovary's four NICs are what make this work on one box. I pass one through to
 OPNsense for WAN and bridge the rest in Proxmox.
@@ -166,8 +166,13 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 
 <Callout type="info" title="Written January 2026: here is how it actually went">
 
-The ACEMAGIC did not get repurposed. It died. The Dell laptop is still sitting in a
-drawer, still unassigned.
+The ACEMAGIC did not get repurposed. It died. The Dell laptop sat in a drawer,
+unassigned, until it took the ACEMAGIC's place as the second node.
+
+It runs the same Talos worker config the ACEMAGIC used, so it still goes by
+`intel-w-acemagic`. The built-in network port has no link, so it's on a USB Ethernet
+adapter. The battery holds about 10% of its design capacity. That's no UPS. The
+house inverter backup is what protects it.
 
 Worth leaving in as a reminder that "next steps" in a homelab post are a wish list,
 not a roadmap.
