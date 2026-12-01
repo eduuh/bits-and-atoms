@@ -2,7 +2,7 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-11-30'
+updatedAt: '2026-12-01'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears for nine days.
 image: /images/covers/longhorn-distributed-storage.webp
 tags:
@@ -25,7 +25,7 @@ Longhorn is a distributed block storage system for Kubernetes, originally built 
 
 It takes the local disks on your Kubernetes nodes and turns them into replicated block devices that pods consume as standard PVCs. Replication is configurable per volume. You get snapshots and incremental backups, thin provisioning so volumes only consume the space they actually use, a web UI for managing volumes, replicas, and backups, and CSI-compliance so it plugs into the standard Kubernetes storage primitives.
 
-No special hardware, no SAN, no NFS. Just the disks already attached to your nodes.
+No special hardware, no SAN. Just the disks already attached to your nodes.
 
 ## My setup
 
@@ -38,7 +38,7 @@ I run two nodes today, and each one gives Longhorn one disk:
 
 It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy.
 
-Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, volumes are going back to 2 replicas, one per node. Longhorn is still rebuilding them onto the Dell. `media-storage` stays at 1 replica by design.
+Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
 
 Longhorn runs a manager pod on each node, which handles scheduling replicas, monitoring disk health, and coordinating volume attachments.
 
@@ -56,7 +56,7 @@ metadata:
 spec:
   allowScheduling: true
   disks:
-    default-disk-nvme:
+    default-disk-1030400000000:
       allowScheduling: true
       diskType: filesystem
       evictionRequested: false
@@ -71,28 +71,29 @@ This is declarative infrastructure. Flux applies it, Longhorn enforces it. If so
 
 ## Disk tags
 
-One of Longhorn's best features is **disk tags**. They let you target specific storage tiers per volume. I use:
+Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. Both my disks are NVMe, so both carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. They're there for the day a slower, bigger disk joins.
 
-| Tag | Meaning |
-|-----|---------|
-| `nvme` | System NVMe disk |
-| `fast` | Same as `nvme`, for low-latency workloads |
-| `hdd` | Spinning disk |
-| `bulk` | Slow, high-capacity storage |
+What I do split on is replica count. There are three StorageClasses:
 
-Then in your StorageClass, you specify which tags a volume's replicas must land on:
+| StorageClass | Replicas | Used for |
+|--------------|----------|----------|
+| `longhorn` (default) | 2 | Databases and app data: Postgres, Immich, configs |
+| `longhorn-single` | 1 | Available for re-downloadable data; nothing uses it today |
+| `longhorn-media` | 1 | The 400 GiB media library, which is re-downloadable |
 
 ```yaml
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-  name: longhorn-fast
+  name: longhorn-media
+provisioner: driver.longhorn.io
+reclaimPolicy: Retain
 parameters:
-  numberOfReplicas: "2"
-  diskSelector: "fast"
+  numberOfReplicas: "1"
+  dataLocality: "best-effort"
 ```
 
-Postgres databases land on fast NVMe disks. Large media archives land on cheaper spinning disks. All by picking the right StorageClass at deploy time.
+Two copies of a 400 GiB media library would eat most of a 1 TB disk to protect files I can download again.
 
 ## How replication works
 
@@ -103,7 +104,7 @@ When a pod writes to a Longhorn volume:
 3. Writes are replicated synchronously to replica processes on other nodes
 4. Each replica is a full, independent copy of the volume data
 
-The default replication factor is 3 for critical data, 2 for less critical. You can set this per StorageClass or override per volume in the UI.
+My default is 2 replicas. Replica anti-affinity is strict, so each copy must sit on a different node, and with two nodes two is the most that can ever be healthy. You can set the count per StorageClass or override it per volume in the UI.
 
 If a node goes down, volumes with surviving replicas stay healthy and keep serving. Volumes where the *only* replica was on the dead node become **faulted**. Detached, inaccessible, waiting for that node to come back.
 
@@ -127,7 +128,7 @@ pvc-365487d4-...   attached   degraded     amd-w-minipc  ← serving, but expose
 pvc-55510f17-...   attached   healthy      amd-w-minipc  ← fully replicated
 ```
 
-The node had been offline for nine days by the time I noticed. **Nine days without redundancy on half my volumes, and I didn't know.**
+The node had been offline for nine days by the time I noticed. **Nine days without redundancy on most of my volumes, and I didn't know.**
 
 Once the node came back online, Longhorn recovered automatically:
 
@@ -135,7 +136,7 @@ Once the node came back online, Longhorn recovered automatically:
 2. Missing replicas rebuilt in the background
 3. Stuck pods came up once volumes were available again
 
-The data was intact. Nothing lost. That's the value of replication. Even with a single surviving replica on a different node, your data is safe.
+The data was intact that time. Nothing lost, because the node came back. The next time it didn't come back, replication wasn't enough. More on that under backups.
 
 ## Lessons from the outage
 
@@ -185,7 +186,7 @@ spec:
   groups:
     - default
   retain: 8
-  concurrency: 2
+  concurrency: 3
 ```
 
 Snapshots every 6 hours, retaining the last 8. This protects against accidental deletion and allows rollbacks, but snapshots are local. They live on the same nodes as the data itself.
@@ -198,7 +199,7 @@ nfs://10.10.0.2:/srv/longhorn-backup
 
 A daily check on Proxmox (`nethealth`) looks at how fresh the backups are and pushes any failure to my phone through ntfy.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, and in November 2026 I restored the volumes from these backups.
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, so the replicas on the other node never finished and never became healthy. Replication couldn't save those volumes; the nightly backups did.
 
 ## What works well
 
@@ -210,7 +211,7 @@ Scaling is zero-config: add a new node, configure its Longhorn `Node` resource, 
 
 **Config drift is silent.** If your Longhorn node object gets out of sync with your GitOps manifest (auto-discovered disks are the usual culprit), Flux will overwrite the live state on the next sync. Keep manifests current.
 
-Rebuild I/O is real. When a node rejoins after a long absence, Longhorn rebuilds all missing replicas simultaneously, which saturates spinning disks. NVMe handles it much better.
+Rebuild I/O is real. When a node rejoins after a long absence, Longhorn rebuilds all missing replicas at once. NVMe copes; anything slower would struggle.
 
 Storage overhead is real too. Longhorn uses disk space for metadata and snapshot data beyond what your volumes actually contain. Budget for it on smaller disks.
 
@@ -218,8 +219,8 @@ Storage overhead is real too. Longhorn uses disk space for metadata and snapshot
 
 My rule for the homelab: **data-recovery over reliability**. Services can go down. That's fine. What matters is that the data underneath survives.
 
-Longhorn fits that. Replication means a hardware failure isn't a data loss. Snapshots mean a mistake is recoverable. The distributed architecture means I don't need a NAS or a SAN.
+Longhorn fits that, with one caveat I learned the hard way. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it, and only the off-node NFS backups brought those volumes back.
 
-It's not enterprise storage. For a homelab on mini PCs, surviving a nine-day node outage without losing a byte is enough proof it's the right call.
+It's not enterprise storage. For a homelab on two machines, replicas for uptime plus nightly backups for the bad day has been enough.
 
 <GitHubRepo repo="eduuh/homelab" description="My homelab GitOps repo. Longhorn config lives in cluster/storage/" />
