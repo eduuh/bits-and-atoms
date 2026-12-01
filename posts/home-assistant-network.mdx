@@ -41,8 +41,8 @@ variables.
 
 It gets `10.10.0.52` from a Kea reservation tied to the VM's MAC, so the address
 survives a rebuild as long as the MAC does, and the backup script finds it
-through the device inventory file in my homelab repo, which carries one comment
-I'm glad I wrote down:
+through the device inventory file in my homelab repo, which carries this
+comment:
 
 ```bash
 # Home Assistant OS — Proxmox VM 102. Serves on port 80, not 8123: :8123
@@ -53,7 +53,7 @@ HA_CTID=102
 
 <Callout type="gotcha" title="Port 8123 is not where it lives">
 
-Everyone's muscle memory says Home Assistant is on `:8123`. Mine answers on
+Home Assistant's default port is `:8123`. Mine answers on
 port 80, and `:8123` redirects there. A health check that probes 8123 and
 wants a `200` gets a redirect instead, and reads a healthy install as down.
 The daily check probes `http://10.10.0.52/` now.
@@ -99,12 +99,12 @@ qm monitor 102 <<< 'info usb' | grep -ci 'skyconnect'
 
 Zero matches is a failure, and failures push to my phone.
 
-Honestly, it's guarding a radio that isn't doing anything yet. The coordinator
+It's guarding a radio that isn't doing anything yet. The coordinator
 is installed and idle.
 
 ## Discovery across the wall
 
-This is the one that catches everyone. Home Assistant could reach every IOT
+Home Assistant could reach every IOT
 device by IP, and found none of them. mDNS and SSDP are link-local multicast.
 They don't cross a router, and a VLAN boundary is a router.
 
@@ -114,14 +114,14 @@ interface and re-emits them on the others. Mine repeats between `lan` and
 MacBook's announcement from TRUSTED show up inside IOT with a source of
 `10.30.0.1`, the firewall's IOT address.
 
-<Callout type="warning" title="The repeater only goes both ways">
+<Callout type="warning" title="mdns-repeater can't be one-way">
 
 `mdns-repeater` is bidirectional and can't be made one-way. Turning it on so
 Home Assistant can hear IOT also means every IOT device can hear what TRUSTED
 announces: laptop names, printers, whatever advertises itself.
 
 That's information, not access. The firewall still blocks IOT from reaching
-any of it. But it is a real softening of the wall, and the alternative was
+any of it. But IOT devices now see TRUSTED's names, and the alternative was
 adding every device to Home Assistant by IP. I took the trade.
 
 </Callout>
@@ -132,10 +132,7 @@ different mistake. And OFFICE (`10.20.0.0/24`), the work segment, isn't in the l
 either.
 
 DNS moved on after the first build too. IOT now gets Pi-hole 2, `10.10.0.106`,
-from DHCP, with a firewall pass rule for it on port 53. The gateway resolver on
-`10.30.0.1` still answers unfiltered,
-so a device that hardcodes its gateway as DNS skips the blocklists. Closing that
-is on the list.
+from DHCP, with a firewall pass rule for it on port 53.
 
 ## The network, as Home Assistant entities
 
@@ -166,10 +163,10 @@ No token to store.
 
 Two bugs showed up in dry-run, and both would have looked fine on a dashboard:
 
-- **The gateway read came back empty.** OPNsense's root shell is csh, which
+- The gateway read came back empty. OPNsense's root shell is csh, which
   mangles nested quoting. With nothing to parse, the script reported WAN down
   with 100% loss on a healthy link. The remote command now ships as base64.
-- **Pi-hole reported 19 queries against a real 2648.** A greedy `sed` matched a
+- Pi-hole reported 19 queries against a real 2648. A greedy `sed` matched a
   `total` inside a nested object. It's a proper JSON parse now.
 
 The first one came back later in a worse form, a day of reported outage on a
@@ -182,28 +179,28 @@ The script also re-announces its discovery documents on every run now, not
 only at install. The solar post has the story of why: a broker restart wiped
 them and every entity sat Unavailable with no error.
 
-One gap I live with: the DNS numbers only count Pi-hole 2. I haven't measured
-how many queries go to the other one.
-
 ## What's still open
 
-The VM has a backup on two disks in the same box, and nothing off-site.
+The gateway resolver on `10.30.0.1` still answers unfiltered, so a device that
+hardcodes its gateway as DNS skips the blocklists. The DNS numbers only count
+Pi-hole 2, and I haven't measured how many queries go to the other one. The VM
+has a backup on two disks in the same box, and nothing off-site.
 
 <Callout type="info" title="Update, December 2026">
 
 A few things moved after this went up.
 
-- **The DNS entities read 0 for a day.** Pi-hole 2 got a web password on
+- The DNS entities read 0 for a day. Pi-hole 2 got a web password on
   30 November, and after that its API wants a login even over loopback. The
   script got a 401 and published zeros, the same bug class as the 100% loss.
   Since 1 December it logs in, reads, logs out, and publishes `null` if the read
   fails.
-- **DHCP hands out both Pi-holes now,** `10.10.0.106` first and `10.10.0.105`
+- DHCP hands out both Pi-holes now, `10.10.0.106` first and `10.10.0.105`
   second, with a pass rule for each.
-- **The VM's memory** is configured as a flat 2048 MB with ballooning off.
-- **The MikroTik RB2011 is retired.** A hEX RB750Gr3 splits TRUSTED from IOT,
+- The VM now has a flat 2048 MB with ballooning off.
+- The MikroTik RB2011 is retired. A hEX RB750Gr3 splits TRUSTED from IOT,
   with `ether4` and `ether5` as the IOT ports. It has no Wi-Fi.
-- **Home Assistant is behind:** core `2026.8.2`, with `2026.11.3` available.
+- Home Assistant is behind: core `2026.8.2`, with `2026.11.3` available.
 
 Here's a day of the network entities in December, WAN against the VPN tunnel:
 

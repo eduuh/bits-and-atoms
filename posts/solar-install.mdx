@@ -38,8 +38,8 @@ inverter inward.
 | Inverter | Growatt SPF 3000TL HVM-24, 3 kW hybrid, 24 V |
 | Battery | 2 × SRNE SR-EOS02B-24, 5.12 kWh LiFePO4 |
 
-The battery and inverter came first. They were a backup for power cuts and
-nothing more. The panels are what turned it into
+The battery and inverter came first, as a backup for power cuts and nothing
+more, and the panels are what turned it into
 [the thing that runs the house](/blog/my-power-backup-system).
 
 ## Read the nameplate
@@ -65,14 +65,6 @@ assumes 135 W/m² hitting the rear. I have no idea what my concrete roof
 actually reflects. So I count the panel as 625 W and treat anything extra as
 weather.
 
-<Callout type="gotcha" title="The big number on the label is not the one you get">
-
-A bifacial panel advertises two ratings, and the bigger one depends on what's
-underneath it. Plan with the front-only STC figure. The rear gain is real, but
-it belongs to your roof, not to the panel.
-
-</Callout>
-
 ## Two strings of two
 
 <div className="dark:hidden">
@@ -86,8 +78,8 @@ it belongs to your roof, not to the panel.
 
 </div>
 
-The four panels aren't one long chain. They're two strings of two, and the two
-strings meet in parallel before the inverter.
+The four panels are two strings of two, and the two strings meet in parallel
+before the inverter.
 
 | | One panel | One string (2 in series) | Array (2 strings in parallel) |
 |---|---|---|---|
@@ -96,18 +88,14 @@ strings meet in parallel before the inverter.
 | Current at max power | 15.29 A | 15.29 A | 30.6 A |
 | Short-circuit current | 16.14 A | 16.14 A | 32.3 A |
 
-Series adds voltage. Parallel adds current. Two of each keeps the voltage under
+Two of each keeps the voltage under
 100 V, even with the panels open-circuit on a cold, bright morning when their
 voltage peaks.
-
-The trade is current. Thirty amps down a roof run means the cable size and the
-fusing matter more than they would for one high-voltage string.
 
 ## The inverter side
 
 The Growatt is a 3 kW unit on a 24 V battery. The array is about 2.5 kW, so the
-panels never ask the inverter for more than it can take. On a clear day they're
-the limit, not the inverter.
+panels never ask the inverter for more than it can take.
 
 Two settings do most of the work:
 
@@ -123,7 +111,7 @@ From the inverter it goes to a Raspberry Pi running Solar Assistant, then MQTT,
 then Home Assistant. That pipeline has
 [its own post](/blog/home-assistant-solar-inverter).
 
-## The honest caveat
+## The weak part
 
 The roof is the reliable part of this whole series. Everything I built to
 measure it has failed more often than four sheets of glass on a steel frame.
