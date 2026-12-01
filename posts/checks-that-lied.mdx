@@ -1,7 +1,7 @@
 ---
 title: The Checks That Lied
 slug: checks-that-lied
-publishedAt: '2026-08-14'
+publishedAt: '2026-09-05'
 summary: >-
   I segmented my network, wrote tests to prove it, and watched the tests pass
   while measuring nothing at all. Then the same disease turned up in my home
@@ -22,9 +22,10 @@ I spent an evening carving my house into segments. IoT on its own VLAN, unable
 to reach anything. A firewall rule set to enforce it. Then I wrote a script to
 prove the segmentation held, ran it, and got a wall of green ticks.
 
-The ticks were meaningless. It took three separate bugs before I had a test I'd
-actually trust. Each one was
-a check that looked like it was measuring something and wasn't.
+The ticks were meaningless. Two versions of the test lied before I had one I'd
+actually trust, and only the honest one could find the real hole in the
+firewall. Each lie was a check that looked like it was measuring something and
+wasn't.
 
 This post is about those three bugs, because the segmentation itself is the
 boring part. Anyone can write a block rule. The hard part is knowing whether it
@@ -32,7 +33,8 @@ works.
 
 ## The setup, briefly
 
-One OPNsense firewall, three segments:
+One OPNsense firewall. When I wrote these tests it had three segments (an
+OFFICE segment, `10.20.0.0/24`, came a few days later):
 
 ```
 TRUSTED  10.10.0.0/24   laptops, phones, hypervisor, DNS
@@ -46,14 +48,16 @@ no lateral movement to another IoT device.
 
 ## Bug one: the test that never touched the firewall
 
-My first isolation script ran from the Proxmox host. It pinged the Pi-hole from
-the IoT range, got no answer, and reported the segment sealed.
+My first isolation script ran from the Proxmox host. It tried to reach TRUSTED
+services as if it were an IoT device, and reported four leaks.
 
-Except Proxmox is dual-homed. It has a leg in both networks. When it sent that
-packet it used its *own* TRUSTED interface, because that was the shortest path
-to the destination. The packet never went near the firewall. No rule had
-anything to block, and
-"blocked" was indistinguishable from "the test was nonsense".
+None of them were real. Proxmox is dual-homed: it has a leg in both networks.
+When it sent those packets it used its *own* TRUSTED interface, because that was
+the shortest path to the destination. The packets never went near the firewall.
+No rule had a chance to block them, so "leaked" meant nothing more than "the
+test was nonsense". The firewall was right and the test was wrong. Had the
+routing gone the other way, the same mistake would have shown everything as
+blocked just as confidently.
 
 The fix was to stop faking it. Build a VLAN sub-interface, put it in its own
 network namespace, and make it get a real DHCP lease on the segment under test:
@@ -121,8 +125,8 @@ truth the entire time; I just wasn't listening to the channel that carried it.
 
 Two other variants of this same mistake showed up later in the same codebase:
 
-- `grep <pattern> | wc -l` returns `1` for an empty pipeline in some shells, so a
-  "count of cleartext DNS packets" check reported a leak every single morning.
+- `wc -l` counts an empty pipeline as one line, so a "count of cleartext DNS
+  packets" check reported a leak on every run. Counting packet lines with
   `grep -c "IP "` fixed it.
 - `if some_command | head -3; then` always takes the true branch, because
   `head` exits 0 regardless of what came before it. That one produced a
@@ -222,9 +226,18 @@ DNS-over-HTTPS on 443, which is indistinguishable from web traffic unless you
 name the resolvers. So the check list includes the DoH and DoT endpoints of
 every major provider, and the rule set blocks them by address.
 
+<Callout type="info" title="Update, December 2026">
+
+Two things in this section have changed since. IoT devices now get DNS from the
+Pi-holes, with a pass rule for each, so the Pi-hole line no longer reads
+`blocked`. I retired the RouterOS 6 switch shown here, an RB2011. A MikroTik hEX does
+the same job now, and the layer 2 checks audit its ports instead.
+
+</Callout>
+
 ## Then it happened again, one layer up
 
-I thought this was a networking lesson. It is not. A few weeks later I spent a
+I thought this was a networking lesson. It is not. Two days later I spent a
 day inside Home Assistant and hit the same disease five more times, in a system
 with no VLANs in sight.
 

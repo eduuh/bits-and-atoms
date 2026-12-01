@@ -206,8 +206,9 @@ house loses power.
 ## Where it sits on the network
 
 The inverter Pi and Home Assistant both live on the trusted VLAN. Neither is on
-the IoT segment, which is sealed off from everything and is where I put hardware
-I have no reason to trust.
+the IoT segment, which is where I put hardware I have no reason to trust. IoT
+can reach nothing on the trusted side except DNS on the two Pi-holes, and one of
+those is this Pi.
 
 That is a deliberate exception rather than an oversight. The Pi is a machine I
 administer, running software I chose, and Home Assistant needs to reach it on a
@@ -239,7 +240,7 @@ hysteresis, so a transfer blip does not page anyone.
 **Battery falling**, at 50 / 30 / 20%, with each message carrying the runtime
 remaining:
 
-> **Battery at half.** 86% left, drawing 276 W, about **13.1 h** to the
+> **Battery at half.** 48% left, drawing 276 W, about **5 h** to the
 > inverter's 15% cutoff.
 
 A bare "battery at 30%" is not actionable. Hours-until-dark is.
@@ -369,7 +370,7 @@ Solar Assistant's fifty-nine entities came back from the same restart without a
 scratch, for one reason: it re-announces continuously. I had assumed "retained"
 meant the broker would remember on my behalf.
 
-So both my publishers now re-announce on every run. Twelve extra retained
+So both my publishers now re-announce on every run. A few dozen extra retained
 messages every five minutes, and a class of permanent silent failure becomes a
 five-minute self-heal.
 

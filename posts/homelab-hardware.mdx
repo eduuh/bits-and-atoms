@@ -2,10 +2,10 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-11-30'
+updatedAt: '2026-12-01'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
-  is left of them eighteen months later.
+  is left of them now.
 image: /images/covers/homelab-hardware.webp
 imageLight: /images/covers/homelab-hardware.light.webp
 tags:
@@ -29,11 +29,11 @@ This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a
 **Specs:**
 - CPU: Intel N100 (4 cores)
 - RAM: 8 GB
-- Storage: 128 GB NVMe
+- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for the Longhorn backups)
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
-The N100 handled firewall duties and the Kubernetes API server with headroom to spare.
+The N100 handled firewall duties and, back when that VM existed, the Kubernetes API server with headroom to spare.
 
 ## The cluster node: AMD mini PC
 
@@ -71,7 +71,7 @@ The extra RAM was useful for Longhorn caching and storage operations.
 
 ## Why mini PCs?
 
-**The whole cluster idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And a shelf of mini PCs is a fraction of enterprise hardware for the same aggregate compute.
+**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three small boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And a few mini PCs are a fraction of enterprise hardware for the same aggregate compute.
 
 ## Network topology
 
@@ -79,8 +79,9 @@ Rewritten August 2026. The original version of this section described three node
 on a flat network, an unmanaged switch, and no segmentation at all. With the cluster
 down to one node back then, the network turned into the interesting part of the lab.
 
-The Glovary's four NICs are what make this work on one box. I pass one through to
-OPNsense for WAN and bridge the rest in Proxmox.
+The Glovary's four NICs are what make this work on one box. Proxmox passes one
+through to OPNsense for WAN, one carries the LAN and the IoT VLAN, and one is the OFFICE
+segment's own port.
 
 ```
 Internet
@@ -88,6 +89,7 @@ Internet
 ISP ONT (Huawei HG8145V6, ISP-managed over TR-069)
    │
 Glovary ── nic1 → PCI passthrough → OPNsense WAN
+   ├────── nic0 → OPNsense OFFICE 10.20.0.0/24
    │
    └────── nic2 → vmbr0 ─┬─ OPNsense LAN   10.10.0.1/24   TRUSTED
                          ├─ Proxmox        10.10.0.2
@@ -98,18 +100,18 @@ Glovary ── nic1 → PCI passthrough → OPNsense WAN
                                               └─ IOT 10.30.0.1/24
 ```
 
-Two segments so far:
+Three segments:
 
 | Segment | Subnet | What lives there |
 |---|---|---|
-| TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, both Pi-holes |
-| IOT | `10.30.0.0/24` | Anything I do not trust, wired or wireless |
+| TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, both Pi-holes, the cluster |
+| IOT | `10.30.0.0/24` | Anything I do not trust |
+| OFFICE | `10.20.0.0/24` | The office, isolated from the other two |
 
-IOT is a black box on purpose. Devices get internet and nothing else: no route to
-TRUSTED, no access to the firewall beyond DNS and NTP, no reaching the Pi-holes,
-and no talking to each other. That last one is not a firewall rule. Same-subnet
-traffic never reaches the router, so the switch has to enforce it with
-split-horizon bridging and wireless client isolation.
+IOT is a black box on purpose. Devices get internet and DNS from the two Pi-holes,
+and nothing else: no route to the rest of TRUSTED and no access to the firewall's
+management interfaces. The hEX's IoT ports only accept untagged frames, so a device
+can't tag its way onto another VLAN.
 
 The 2.5GbE unmanaged switch is still there and still fine. It carries VLAN-tagged
 frames between the Glovary and the MikroTik without caring what the tags mean,
@@ -144,8 +146,8 @@ and a fraction of what a rack server would pull.
 | Component | Cost (KSH) |
 |-----------|-----------|
 | Glovary mini PC (firewall + Proxmox host) | 42,000 |
-| AMD mini PC (primary worker) | 40,000 |
-| ACEMAGIC mini PC (storage worker) | 25,000 |
+| AMD mini PC (control plane) | 40,000 |
+| ACEMAGIC mini PC (worker, since died) | 25,000 |
 | 2x Samsung 980 NVMe (1 TB each) | 26,000 |
 | 5-port 2.5GbE unmanaged switch | 6,500 |
 | 40Gbps patch ethernet cables | 2,210 |
@@ -179,16 +181,14 @@ not a roadmap.
 
 </Callout>
 
-I have an old Dell laptop (Intel Core i7, 8th gen) that would be great for Jellyfin transcoding. The plan is to fold it into the cluster and find a new role for the ACEMAGIC.
-
-![Dell laptop internals ready for homelab duty](/images/20260114_192856.jpg)
+![The Dell laptop that became the second node](/images/20260114_192856.jpg)
 
 ## Future expansion
 
-**Each node has room for one more 4TB SSD.** The AMD mini PC, the Dell laptop, and the Glovary firewall all have a free slot. That's 12TB of expansion without adding any new boxes. More disk on the hardware I already own, rather than more hardware.
+**More disk before more boxes.** I have two 4TB 2.5" SSDs in a drawer. Adding disk to the machines I already own comes before buying more hardware.
 
-The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the two Samsung 980 NVMe drives cover what I need.
+The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the NVMe drives cover what I need.
 
-The plan: max out what the existing nodes can hold before looking at a dedicated NAS. 12TB of headroom should get me a long way.
+The plan: max out what the existing machines can hold before looking at a dedicated NAS.
 
 [My Home Lab](/blog/my-home-lab) covers the software stack that runs on this hardware. [The repo](https://github.com/eduuh/homelab) holds both the Kubernetes manifests and the network configuration.
