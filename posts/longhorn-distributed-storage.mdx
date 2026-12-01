@@ -40,6 +40,8 @@ It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks.
 
 Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
 
+![Longhorn dashboard in December 2026: 19 volumes healthy, 1.32 Ti schedulable of 1.81 Ti, 2 nodes schedulable](/images/longhorn-dashboard-2026-12.jpg)
+
 Longhorn runs a manager pod on each node, which handles scheduling replicas, monitoring disk health, and coordinating volume attachments.
 
 ## GitOps configuration
@@ -188,6 +190,8 @@ spec:
   retain: 8
   concurrency: 3
 ```
+
+![Longhorn's recurring jobs: daily-backup at 02:00 keeping 7, frequent-snapshot every 6 hours keeping 8, weekly-backup Sunday 04:00 keeping 4](/images/longhorn-recurring-jobs-2026-12.jpg)
 
 Snapshots every 6 hours, retaining the last 8. This protects against accidental deletion and allows rollbacks, but snapshots are local. They live on the same nodes as the data itself.
 
