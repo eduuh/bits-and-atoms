@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-11-30'
+updatedAt: '2026-12-01'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -59,7 +59,7 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 
 1. All manifests live in a Git repository
 2. Flux watches the repo and automatically applies changes
-3. Secrets are encrypted with [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age), with some stored in [1Password](https://1password.com/)
+3. Secrets live in [1Password](https://1password.com/). The repo only declares an `ExternalSecret`, and [External Secrets](https://external-secrets.io/) with 1Password Connect pulls the value into the cluster. [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age) encrypts the few things that can't come from there: the Connect bootstrap credentials and the Talos and network configs
 
 <GitHubRepo repo="eduuh/homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
 
@@ -69,6 +69,8 @@ cluster/
 ├── networking/     # Ingress, load balancing
 ├── storage/        # Longhorn configuration
 ├── cert-manager/   # TLS certificates
+├── external-secrets/ # 1Password Connect + External Secrets
+├── security/       # Network policies, security alerts
 ├── monitoring/     # Prometheus stack
 └── flux-system/    # Flux controllers
 ```
@@ -96,12 +98,14 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 
 DNS doesn't run in the cluster. Two Pi-holes handle it: Pi-hole 1 on a Raspberry Pi (`10.10.0.105`), which also runs Solar Assistant, and Pi-hole 2 in an LXC on Proxmox (`10.10.0.106`). DHCP hands out Pi-hole 2 first.
 
-Both do split horizon:
+Both answer every `eduuh.com` name locally:
 
 ```
-*.eduuh.com          → 10.10.0.54 (ingress)
-eduuh.com, www       → public DNS
+eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
+AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 ```
+
+Nothing is exposed to the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
 Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and External-DNS in the cluster for the internal names. Both came out in the August 2026 DNS rework. The wildcard on the Pi-holes does that job now.
 
@@ -109,9 +113,9 @@ Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and Longhorn is rebuilding the second replicas onto it. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and every volume is back to two healthy replicas. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, and in November 2026 I restored the volumes from those backups.
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the copies on the AMD box were healthy, and the volumes came back from those backups.
 
 ## What I self-host
 
@@ -121,13 +125,14 @@ The usual suspects for a media setup:
 
 | Service | Role |
 |---------|------|
-| [Jellyfin](https://jellyfin.org/) | Streaming (open-source Plex alternative) |
+| [Jellyfin](https://jellyfin.org/) | Streaming (open-source Plex alternative), hardware transcoding on the AMD box's Radeon GPU |
 | [qBittorrent](https://www.qbittorrent.org/) | Torrent client with web UI |
+| [SABnzbd](https://sabnzbd.org/) | Usenet downloads |
 | [Sonarr](https://sonarr.tv/) | TV show automation |
 | [Radarr](https://radarr.video/) | Movie automation |
 | [Prowlarr](https://prowlarr.com/) | Indexer management |
 
-All services share a 200GB volume with organized directories:
+All services share a 400 GiB volume with organized directories:
 
 ```
 /media/
@@ -143,9 +148,11 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | Service | Role |
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
-| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager. Parked (scaled to 0) while I move to 1Password |
 | [n8n](https://n8n.io/) | Workflow automation |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
+| [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
+| [ntfy](https://ntfy.sh/) | Push notifications to my phone |
+| [Syncthing](https://syncthing.net/) | File sync between devices |
 
 ### Utilities
 
@@ -153,6 +160,8 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Glance](https://github.com/glanceapp/glance) | Dashboard with service monitoring |
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
+| [Excalidraw](https://excalidraw.com/) | Whiteboard sketches |
+| [draw.io](https://www.drawio.com/) | Diagrams |
 
 ### The dashboard
 
@@ -160,7 +169,7 @@ Glance ties everything together:
 
 ![Glance dashboard showing all homelab services](/images/Screenshot%202026-01-14%20at%2019.18.11.png)
 
-Service health, response times, grouped into Applications, Media, Monitoring, and Infrastructure. It's the first thing I check when something feels off.
+Service health, response times, grouped into Applications, Media, and Platform, with bookmarks for the boxes outside the cluster. It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -184,17 +193,26 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Service | URL | Purpose |
 |---------|-----|---------|
 | Jellyfin | jellyfin.eduuh.com | Media streaming |
-| qBittorrent | qbittorrent.eduuh.com | Downloads |
+| qBittorrent | qbittorrent.eduuh.com | Torrent downloads |
+| SABnzbd | sabnzbd.eduuh.com | Usenet downloads |
 | Sonarr | sonarr.eduuh.com | TV automation |
 | Radarr | radarr.eduuh.com | Movie automation |
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
-| Vaultwarden | bitwarden.eduuh.com | Passwords (parked) |
 | n8n | n8n.eduuh.com | Automation |
 | Memos | memos.eduuh.com | Notes |
+| Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
+| ntfy | ntfy.eduuh.com | Notifications |
+| Syncthing | sync.eduuh.com | File sync |
+| Excalidraw | draw.eduuh.com | Sketches |
+| draw.io | diagrams.eduuh.com | Diagrams |
+| IT-Tools | tools.eduuh.com | Developer utilities |
 | Glance | glance.eduuh.com | Dashboard |
 | Grafana | grafana.eduuh.com | Metrics |
-| Pi-hole | pihole.eduuh.com | DNS admin |
+| Prometheus | prometheus.eduuh.com | Metrics store |
+| Alertmanager | alertmanager.eduuh.com | Alerts |
+| Speedtest Tracker | speedtest.eduuh.com | Internet speed history |
+| Pi-hole | pihole.eduuh.com, pihole2.eduuh.com | DNS admin |
 | Longhorn | longhorn.eduuh.com | Storage UI |
 
 ## Lessons learned
@@ -213,7 +231,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
 
-For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. I'd planned to swap it in for `intel-w-acemagic`, which had the lowest compute of the three nodes. The ACEMAGIC died before I got to it. The Dell went in anyway, as the second node.
+I'd planned to swap an old Dell laptop with an 8th-gen Intel Core i7 in for the ACEMAGIC. The ACEMAGIC died before I got to it, and the Dell went in as the second node.
 
 ![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
 
@@ -221,7 +239,6 @@ Splitting bulk media off the cluster would ease both performance and backups. Mo
 
 ## What's next
 
-- Hardware transcoding for Jellyfin (Intel QuickSync)
 - Automated backups to off-site storage
 - More n8n workflows
 
