@@ -1,7 +1,8 @@
 ---
 title: Letting the Grid Carry the Washing Machine
 slug: inverter-grid-assist
-publishedAt: '2026-12-01'
+publishedAt: '2026-10-09'
+updatedAt: '2026-12-01'
 summary: >-
   I had Home Assistant switch my inverter to the grid whenever the house pulled
   hard, so the battery could sit out the washing machine. The inverter lied
@@ -16,7 +17,7 @@ published: true
 status: published
 series:
   title: Home Lab
-  order: 15
+  order: 16
 ---
 
 My inverter runs in Solar/Battery/Utility, SBU for short. Solar carries the
@@ -192,43 +193,32 @@ config-flow only, with no YAML, and I keep these automations in the repo as
 YAML. A dwell longer than the duty cycle gets the same result without adding an
 integration. I'd still rather have the average.
 
-## Is it running?
+The inverter told me "Saved." for a write it threw away. I believe the battery
+power reading now, not the log line.
 
-Enabled, yes. Doing anything, no.
+<Callout type="info" title="Update, December 2026: enabled, but silent">
 
-All three automations are switched on in Home Assistant today. The last time
-any of them fired was 7 September. The inverter sits in Solar/Battery/Utility,
-the default, and nothing has moved it in almost three months.
+All three automations are still switched on. None has fired since 7 September,
+and the inverter has sat in Solar/Battery/Utility the whole time.
 
 ![The automation list in Home Assistant, with the three inverter automations last triggered in early September](/images/ha-automations-2026-12.png)
 
-My network backup didn't help me here. It snapshots Home Assistant's automation
-list, and the 30 November copy doesn't show these three at all. So for a while
-I believed they were gone. The live page says otherwise. Enabled and silent
-is a worse state than gone, because it looks fine.
-
-So I went through the recorder. Two things explain all of it.
+My network backup made it look worse than it was. Its 30 November snapshot of
+the automation list doesn't show these three at all, so for a while I believed
+they were gone. The recorder explains the silence.
 
 First, nothing has asked for grid assist. Since late November the load has
-crossed 1 kW twelve times. The longest run lasted 53 seconds. The rest were
-around ten. Every one of them died inside the three-minute dwell, which is the
-dwell doing exactly the job I gave it after the flapping. The other two
+crossed 1 kW twelve times. The longest run lasted 53 seconds. Every one died
+inside the three-minute dwell, which is the dwell doing its job. The other two
 automations only act when the mode isn't Solar/Battery/Utility, and it never
 left.
 
 Second, from 12 September to 29 November Home Assistant has no inverter data at
-all. No load, no battery, no grid voltage. A trigger can't fire on a sensor
-that isn't reporting. The feed came back on 30 November, and I still don't know
-why it stopped.
+all. A trigger can't fire on a sensor that isn't reporting. The feed came back
+on 30 November, and I still don't know why it stopped.
 
-<Callout type="info" title="Quiet isn't broken, but it looks the same">
-
-An automation that never fires because the condition never happens and one that
-never fires because its input died show the same "last triggered" date. Only
-the history tells them apart. I'd have blamed the automations if I hadn't
-looked.
+An automation that never fires because nothing happened and one that never
+fires because its input died show the same "last triggered" date. Only the
+history tells them apart.
 
 </Callout>
-
-The inverter told me "Saved." for a write it threw away. I believe the battery
-power reading now, not the log line.

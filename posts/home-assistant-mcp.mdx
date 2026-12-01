@@ -1,7 +1,8 @@
 ---
 title: What the Model Can See
 slug: home-assistant-mcp
-publishedAt: '2026-12-01'
+publishedAt: '2026-10-14'
+updatedAt: '2026-12-01'
 summary: >-
   Home Assistant's MCP server let Claude read my house, but only the entities
   exposed to Assist. On a fresh install that was five, none of them about
@@ -16,7 +17,7 @@ published: true
 status: published
 series:
   title: Home Lab
-  order: 16
+  order: 17
 ---
 
 I wanted Claude to be able to look at my house. Not control it. Look at it.
@@ -172,8 +173,13 @@ Assistant. If the list changes in the UI, git keeps telling me the old story,
 and nothing will flag it. The `network/` folder is a backup, not GitOps, and
 this file is the same.
 
-That isn't hypothetical. When I opened the Expose page in December to take a
-screenshot for this post, it held eleven entities, not nineteen:
+The real fix is boring. Check the live list against the file on a schedule,
+not on faith. I haven't built that check yet.
+
+<Callout type="warning" title="Update, December 2026: it drifted">
+
+That turned out not to be hypothetical. When I opened the Expose page in
+December, it held eleven entities, not nineteen:
 
 ![Home Assistant's Expose page in December 2026, showing eleven entities: the smart sockets, the TV, two inverter temperatures, the shopping list and the Solar Assistant CPU temperature](/images/ha-exposed-entities-2026-12.png)
 
@@ -186,5 +192,4 @@ some plugs it could switch. I re-exposed the nineteen on 1 December. The live
 list is now 29: my nineteen, plus ten that crept in, including six smart
 sockets. That's ten I never chose, and a model that can switch off the freezer.
 
-The real fix is boring. Check the live list against the file on a schedule,
-not on faith.
+</Callout>

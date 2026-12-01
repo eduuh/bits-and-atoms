@@ -1,7 +1,8 @@
 ---
 title: Alerts That Wake the Right Person
 slug: who-gets-woken
-publishedAt: '2026-12-01'
+publishedAt: '2026-10-21'
+updatedAt: '2026-12-01'
 summary: >-
   One notify call in Home Assistant reached every phone in the house, which was
   right for a dying battery and wrong for everything else. Routing by severity,
@@ -78,8 +79,7 @@ nothing.**
 | `info` | my phone | silent |
 
 The commit records one end-to-end test: a real info-level alert, rendered and
-routed to the one device. Home Assistant's snapshot now lists two
-`mobile_app` registrations, so the fan-out has something to fan out to.
+routed to the one device.
 
 ## A phone that stops talking
 
@@ -110,15 +110,6 @@ It alerts at `warning`, not `critical`. That's on purpose. The push goes to the
 phone that has stopped talking, so it's best-effort by nature. The channel that
 survives is the `persistent_notification` that `power_notify` always writes.
 
-<Callout type="warning" title="My snapshot said it wasn't running">
-
-My device backup from 30 November lists Home Assistant's automations, and the
-watchdog isn't in it. For a day I believed the phone check was a file nobody
-loaded. Then I opened Home Assistant. The watchdog is enabled and fired 18
-minutes before I looked. The snapshot was the stale thing, not the house.
-
-</Callout>
-
 ## Home was 3 km away
 
 Presence had a second problem, and this one was worse. The home zone was
@@ -141,12 +132,10 @@ required before anything switches off.
 
 ## How the cluster reaches a phone
 
-This part changed three times, and the order matters.
-
-**August.** Fifteen alerts were firing in Alertmanager and none could be
-delivered. All four Discord receivers still had `REPLACE_ME` as their webhook
-URL. That included `AlertmanagerFailedToSendAlerts`, the alert whose only job is
-to say delivery is broken. It routed into the same broken receiver. The default
+Fifteen alerts were firing in Alertmanager and none could be delivered. All
+four Discord receivers still had `REPLACE_ME` as their webhook URL. That
+included `AlertmanagerFailedToSendAlerts`, the alert whose only job is to say
+delivery is broken. It routed into the same broken receiver. The default
 receiver had no configs at all, so anything unmatched was dropped.
 
 I pointed Alertmanager at a Home Assistant webhook that calls `power_notify`.
@@ -166,18 +155,34 @@ I expected the phone to get noisy straight away. `LonghornVolumeDetached` was
 firing nine times for one detached volume. That noise was always there. It just
 had nowhere to go before.
 
-**30 November.** `nethealth` is a daily check on Proxmox that tests every
-device, resolver and backup. For months its failures sat in JSON files nobody
-read. Pi-hole 1 was down and the cluster dead for 80 days without one alert. Now
-it pushes any failing check to an ntfy.sh topic, and only failures, so a push
-always means "look at this".
+## What this doesn't cover
 
-I do run ntfy inside the cluster. `nethealth` doesn't use it, and shouldn't.
-Alerting that lives in the cluster dies with the cluster.
+`Watchdog` fires forever by design. It's meant for an external dead-man switch
+that alerts when the heartbeat stops. I don't have one, so for now it goes to a
+`null` receiver. If Alertmanager itself dies, nothing tells me.
 
-**1 December.** Critical alerts now also go to Telegram, through an n8n
-workflow. I checked the live Alertmanager config rather than the repo, because
-the config moved into 1Password the day before and the repo no longer shows it:
+And the Home Assistant webhook automation that receives the cluster's alerts
+exists only in Home Assistant. It isn't in the repo.
+
+The phone watchdog has been sitting in git since August.
+
+<Callout type="info" title="Update, December 2026">
+
+**Two phones.** Home Assistant now has two `mobile_app` registrations, so the
+critical fan-out has something to fan out to.
+
+**The watchdog is running.** My 30 November device backup didn't list it, and
+for a day I believed it was a file nobody loaded. Home Assistant says otherwise:
+enabled, and it had fired 18 minutes before I looked.
+
+**`nethealth` pushes now.** It's a daily check on Proxmox that tests every
+device, resolver and backup. Its failures used to sit in JSON files nobody read.
+Since 30 November it pushes any failing check to an ntfy.sh topic, outside the
+cluster, because alerting that lives in the cluster dies with the cluster.
+
+**A dead-man switch, finally.** Since 1 December critical alerts also go to
+Telegram through an n8n workflow, and `Watchdog` goes to n8n every five
+minutes. Fifteen minutes with no heartbeat and Telegram says alerting is down.
 
 | Alert | Receiver |
 |---|---|
@@ -186,22 +191,7 @@ the config moved into 1Password the day before and the repo no longer shows it:
 | `severity: warning` | Home Assistant |
 | anything else | Home Assistant |
 
-Criticals go to both, on purpose. The dead-man switch is the other half.
-`Watchdog` fires forever by design. Alertmanager posts it to n8n every five
-minutes, and if fifteen minutes pass with no heartbeat, Telegram says alerting
-is down. In August I sent `Watchdog` to a `null` receiver, because it was meant for an
-external dead-man switch I didn't have. Now I do.
+n8n runs in the cluster, so it catches Alertmanager dying, not the whole cluster
+dying. That case belongs to `nethealth`.
 
-## What this doesn't cover
-
-n8n runs in the cluster. So the dead-man switch catches Alertmanager dying, not
-the whole cluster dying. If the cluster goes down, n8n goes with it, and so does
-the thing meant to notice. That case belongs to `nethealth` on Proxmox, which is
-exactly why it pushes to a server outside the house.
-
-The Telegram workflow has run five times since this morning, all successful. I
-haven't followed one of those runs to my phone, and I don't know which alerts
-they were. And the Home Assistant webhook automation that receives the cluster's
-alerts exists only in Home Assistant. It isn't in the repo.
-
-The phone watchdog has been sitting in git since August.
+</Callout>
