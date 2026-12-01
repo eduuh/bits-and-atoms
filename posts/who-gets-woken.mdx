@@ -36,6 +36,17 @@ them here.
 
 ## Critical keeps the fan-out
 
+<div className="dark:hidden">
+
+![A server sends alerts down two paths: critical ones reach every phone, routine ones reach one phone while the other stays dark](/images/alert-routing.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![A server sends alerts down two paths: critical ones reach every phone, routine ones reach one phone while the other stays dark](/images/alert-routing.webp)
+
+</div>
+
 Every alert in the house goes through one script, `power_notify`. It always
 writes a `persistent_notification` to the UI, then pushes to a phone. So the
 routing change was one variable in one file:
