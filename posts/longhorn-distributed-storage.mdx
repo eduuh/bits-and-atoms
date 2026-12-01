@@ -15,7 +15,7 @@ series:
   order: 3
 ---
 
-Storage is the hardest part of running a Kubernetes homelab. Stateless apps are easy: they crash, they restart, they reschedule. But databases, media libraries, and config files need somewhere persistent to live. And that somewhere needs to survive node failures, reboots, and the general chaos of running hardware in your living room.
+Storage is the hardest part of running a Kubernetes homelab. Stateless apps are easy: they crash, they restart, they reschedule. But databases, media libraries, and config files need somewhere persistent to live. And that somewhere needs to survive node failures, reboots, and the general chaos of running hardware at home.
 
 I use [Longhorn](https://longhorn.io/) for this. Here's everything I've learned after running it in production for several months, including the time a node went offline for nine days and I had to recover.
 
