@@ -24,6 +24,17 @@ tests for them showed the plan had holes.
 
 ## Default deny, and where it actually lives
 
+<div className="dark:hidden">
+
+![IoT devices hit a firewall wall; only DNS to two Pi-holes and traffic to the internet get through](/images/iot-firewall.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![IoT devices hit a firewall wall; only DNS to two Pi-holes and traffic to the internet get through](/images/iot-firewall.webp)
+
+</div>
+
 Nothing leaves the IoT segment unless a rule says so. That much was in the plan.
 What the plan missed is that "default deny" on the interface is not the whole
 boundary. A few of the important rules are *blocks* sitting between passes, and
