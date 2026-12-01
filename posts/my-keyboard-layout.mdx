@@ -18,8 +18,9 @@ series:
   order: 8
 ---
 
-After years of tweaking, I've settled on a layout that keeps my fingers near the
-home row. It's called Eduuh-DH. It's Colemak-inspired, puts programming symbols
+After years of tweaking, I've settled on a layout. It's called Eduuh-DH. I
+switched from QWERTY to Colemak Mod-DH about two years ago. Eduuh-DH is
+Colemak-inspired, puts programming symbols
 on the number row, and moves arrows, a numpad and workspace switching onto
 layers.
 
@@ -49,8 +50,7 @@ Left Alt, blue for Right Alt.
 
 ## The base layer
 
-The letters follow Colemak's idea. The keys you type most sit under your
-resting fingers.
+The letters follow Colemak's idea: the most common letters sit on the home row.
 
 | Row | Physical keys | What they type |
 |---|---|---|
@@ -73,7 +73,7 @@ and physical `V` both type it.
 | Right Ctrl | Print Screen |
 | Left Win | The Win layer trigger |
 
-Caps Lock never toggles caps. It's Shift. Both Shift keys become Ctrl.
+Caps Lock is Shift. Both Shift keys become Ctrl.
 
 Enter becomes Right Shift. That sounds like it costs me Enter. It doesn't,
 because Enter lives on the Right Alt layer.
@@ -117,7 +117,7 @@ The same layer puts `$`, `%`, `#` and `+` on N, M, comma and U.
 ![The Right Alt layer: arrows on K L O ;, Enter on the quote key, and symbols on the left hand](/images/my-keyboard-layout/layer-arrows.webp)
 
 Arrows sit on K, L, O and `;`: left, down, up, right. The quote key next to
-them is Enter. So giving away the real Enter key costs nothing.
+them is Enter.
 
 The left hand gets the symbols:
 
@@ -145,26 +145,22 @@ keyflow has a [web designer](https://eduuh.github.io/keyflow/). Import
 `config.json` and you get the screenshot at the top of this post: every key,
 every layer, a badge for each layer binding.
 
-- **Remapping.** Click a key, then pick its output from tabs of letters,
-  numbers, symbols, modifiers and navigation keys.
-- **Layers.** Each layer is a tab with its trigger modifiers. Add one, rename
-  it, change what holds it.
-- **Per-platform overrides.** Edit Shared, or switch to Linux, Windows or macOS
-  and edit only what differs. My Linux override is two lines: Left Ctrl becomes
-  Left Alt, and keyflow stops swallowing the Win key.
-- **Exporting.** The layer pictures in this post are its PNG exports.
+Click a key and pick its output from tabs of letters, numbers, symbols,
+modifiers and navigation keys. Each layer is a tab with its trigger modifiers.
+You can edit Shared, or switch to Linux, Windows or macOS and edit only what
+differs. My Linux override is two lines: Left Ctrl becomes Left Alt, and keyflow
+stops swallowing the Win key. The layer pictures in this post are its PNG
+exports.
 
-It writes back the same JSON keyflow reads. Nothing gets lost between the
-picture and the file.
+It writes back the same JSON keyflow reads.
 
 ## The part that's still rough
 
-keyflow is solid on Windows. Linux support is experimental. It builds and
-passes its tests, but a green build doesn't prove every keyboard and every app
-behave.
+keyflow is solid on Windows. Linux support is experimental.
 
 The other rough edge is the docs. The repo has a written spec of Eduuh-DH, and
 the config has already moved past it in a couple of places. When they disagree,
 the config wins. A test checks every mapping in it. The spec has no test.
 
-Getting used to a new layout cost me about a month of typing speed.
+It took about a month to get my typing speed back. My wrists no longer hurt
+after a long day of coding.
