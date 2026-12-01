@@ -34,18 +34,26 @@ Here is the live rule set on the IoT interface, in evaluation order:
 ```
 block   from 10.30.0.0/24 arriving on any other interface   # antispoof
 pass    DHCP  (bootpc -> bootps)
-pass    DNS   to (vlan01)          — the IoT gateway address only
+pass    DNS   to (vlan01)          — the IoT gateway address
 pass    NTP   to (vlan01)
 block   to (self)                  — every OTHER firewall address
 block   to (vlan01:network)        — device-to-device, inside the segment
-block   DNS   to anywhere          — tcp/udp 53, and 853 for DoT
+pass    DNS   to 10.10.0.106       — Pi-hole 2, the only holes into TRUSTED
+pass    DNS   to 10.10.0.105       — Pi-hole 1
+block   DNS   to anywhere          — tcp/udp 53, and tcp 853 for DoT
 block   to 10.0.0.0/8
 block   to 172.16.0.0/12
 block   to 192.168.0.0/16
+block   to doh_resolvers           — any port
+pass    iot_vpn_clients via the Surfshark tunnel
+block   iot_vpn_clients            — kill switch, no fallback to the ISP
+pass    to anywhere                — the internet
 ```
 
-Anything not matched falls through to the internet, which is the only thing an
-IoT device is supposed to reach.
+DHCP hands IoT devices the two Pi-holes as their resolvers, so those two DNS
+passes are the only way into TRUSTED. Everything else private is blocked, and what
+is left is the internet, which is the only thing an IoT device is supposed to
+reach.
 
 ## The two that look redundant
 
@@ -69,11 +77,10 @@ firewall answers on.
 This one blocks traffic from the IoT segment to the IoT segment: device to
 device, inside the same broadcast domain. A camera cannot reach a smart plug.
 
-Most of that isolation actually happens on the switch. Port horizons and client
-isolation on the access point mean the frames never reach the firewall at all.
-So this rule fires rarely. It is there because layer 2 isolation is configuration
-that can be undone by someone plugging a dumb switch into an access port, and
-this is the layer that still holds when that happens.
+It is a backstop, not the real enforcement. Two devices on the same subnet talk
+by switching frames, and those frames never reach the firewall at all. Stopping
+them takes port isolation on the switch. This rule only catches traffic that
+does get routed.
 
 ## Aliases I actually use
 
@@ -83,8 +90,8 @@ those exist. What I ended up with is smaller and more specific:
 | Alias | Contents | Purpose |
 |---|---|---|
 | `doh_resolvers` | 30 addresses | the DNS bypass problem, below |
-| `vpn_clients` | `10.10.0.208/28` | which hosts egress through WireGuard |
-| `surfshark` | tunnel endpoint | the VPN peer |
+| `vpn_clients` | `10.10.0.208/28` | which TRUSTED hosts egress through the Surfshark WireGuard tunnel |
+| `iot_vpn_clients` | `10.30.0.208/28` | the same, for IoT devices |
 
 There is no GeoIP blocking. I considered it and left it out: blocking whole
 countries on a home connection mostly breaks CDNs, and the inbound surface is
@@ -105,9 +112,9 @@ unless you name the resolvers by address. So the rules block:
 
 | Port | What it blocks |
 |---|---|
-| tcp/udp 53 | plain DNS to anywhere but the gateway |
-| 853 | DNS-over-TLS |
-| 443 to the DoH resolver list | Cloudflare, Google, Quad9, AdGuard and the rest, 30 addresses |
+| tcp/udp 53 | plain DNS to anywhere but the gateway and the two Pi-holes |
+| tcp 853 | DNS-over-TLS |
+| anything to the DoH resolver list | Cloudflare, Google, Quad9, AdGuard and the rest, 30 addresses |
 
 That last one is a maintenance burden and it is not airtight. A resolver I have
 not listed will get through. But it moves the bar from "any device can trivially
@@ -122,11 +129,12 @@ route out.
 
 That detail is load-bearing. My first isolation test ran from a dual-homed
 machine that could reach the targets by a path avoiding the firewall entirely. It
-reported everything sealed. It was measuring nothing.
+reported four leaks that did not exist. It was measuring nothing.
 
-I wrote up that failure and two others like it in
-[The Checks That Lied](/blog/checks-that-lied). All three produced confident
-green ticks next to claims that were false, which is worse than no test at all.
+I wrote up that failure and the others like it in
+[The Checks That Lied](/blog/checks-that-lied). Every one of them produced a
+confident result about something it never measured, which is worse than no test
+at all.
 
 </Callout>
 
@@ -167,11 +175,11 @@ Then the trap that this firewall has now caught me with four times:
 ```
 
 The key was saved and SSH still refused me. On OPNsense, **saved is not
-applied**. Configuration is written immediately, but the service that owns it
-renders its files only on an explicit reload. I have hit this with WireGuard, with
-Tailscale, with the captive portal's templates, and now with users. The
-service responsible is called `login`, and restarting it is what actually writes
-`~/.ssh/authorized_keys`.
+applied**. Configuration is written to `config.xml` immediately, but the files a
+service actually reads are rendered separately. I have hit this with WireGuard, with
+Tailscale, with the captive portal's templates, and now with users. For SSH keys,
+the user API never writes `/root/.ssh/authorized_keys` at all. Saving the key
+through the Edit User dialog in the web UI does.
 
 The API returns `saved` for the write alone. It reads exactly like success.
 
@@ -194,10 +202,9 @@ need it, because the moment you need it is the moment you cannot install it.
 
 ## What is not here
 
-There is no IPS. Suricata is installed and not running, because the firewall VM
-has 2.5 GB of RAM and a real ruleset wants most of a gigabyte. That is a memory
-upgrade and a reboot away, and until it runs I am not going to claim it as part
-of the design.
+There is no IPS. Suricata is installed and not running, because a real ruleset
+wants most of a gigabyte and the firewall VM has very little to spare. Until it
+runs I am not going to claim it as part of the design.
 
 The inbound surface is deliberately dull: two DHCP rules on WAN, no port
 forwards, UPnP off so nothing can open its own. The interesting security work in
