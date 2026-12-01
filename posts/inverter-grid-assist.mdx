@@ -205,15 +205,26 @@ list, and the 30 November copy doesn't show these three at all. So for a while
 I believed they were gone. The live page says otherwise. Enabled and silent
 is a worse state than gone, because it looks fine.
 
-I haven't worked out why they stopped. A trigger that never fires and a write
-that never lands look the same from the automation list.
+So I went through the recorder. Two things explain all of it.
 
-<Callout type="info" title="What I'm checking first">
+First, nothing has asked for grid assist. Since late November the load has
+crossed 1 kW twelve times. The longest run lasted 53 seconds. The rest were
+around ten. Every one of them died inside the three-minute dwell, which is the
+dwell doing exactly the job I gave it after the flapping. The other two
+automations only act when the mode isn't Solar/Battery/Utility, and it never
+left.
 
-Whether Solar Assistant's **Allow setting changes** is still on, since it was
-the price of all this and it covers nine controls, not one. Then whether a
-heavy load has crossed 1 kW for three minutes at all since September, because
-the washing machine should have.
+Second, from 12 September to 29 November Home Assistant has no inverter data at
+all. No load, no battery, no grid voltage. A trigger can't fire on a sensor
+that isn't reporting. The feed came back on 30 November, and I still don't know
+why it stopped.
+
+<Callout type="info" title="Quiet isn't broken, but it looks the same">
+
+An automation that never fires because the condition never happens and one that
+never fires because its input died show the same "last triggered" date. Only
+the history tells them apart. I'd have blamed the automations if I hadn't
+looked.
 
 </Callout>
 
