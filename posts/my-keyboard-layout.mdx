@@ -2,9 +2,11 @@
 title: My Keyboard Layout
 slug: my-keyboard-layout
 publishedAt: '2026-05-11'
+updatedAt: '2026-12-01'
 summary: >-
-  A detailed breakdown of my custom QMK keymap, layers, and why I moved away
-  from QWERTY.
+  Eduuh-DH, the Colemak-inspired layout I type on every day. It lives in a JSON
+  file that keyflow, my own remapper, applies in software, with three layers
+  and a visual designer to edit it.
 image: /images/my-keyboard-layout/cover.webp
 tags:
   - Keyboards
@@ -16,29 +18,153 @@ series:
   order: 8
 ---
 
-After years of tweaking, I've finally settled on a keyboard layout that minimizes finger travel and maximizes comfort.
+After years of tweaking, I've settled on a layout that keeps my fingers near the
+home row. It's called Eduuh-DH. It's Colemak-inspired, puts programming symbols
+on the number row, and moves arrows, a numpad and workspace switching onto
+layers.
 
-## The base layer: Colemak Mod-DH
+It isn't in keyboard firmware. It lives in one JSON file, and
+[keyflow](https://github.com/eduuh/keyflow), a remapper I wrote, applies it to
+whatever keyboard is plugged in. That file is the whole layout. Everything below
+comes from it.
 
-I switched from QWERTY to **Colemak Mod-DH** about two years ago.
-- **Home Row Comfort:** The most common letters (E, T, A, O, I, N, S, R) are all on the home row.
-- **Reduced Lateral Movement:** My fingers rarely have to stretch sideways.
+<GitHubRepo repo="eduuh/keyflow" description="Keyboard remapper with JSON layouts, layers, combos and a visual config designer. Eduuh-DH ships as the default config." />
 
-## The navigation layer
+## The whole thing on one keyboard
 
-I hate moving my hand to the arrow keys. So, I hold down `Caps Lock` (mapped to `Layer 1`) to turn H/J/K/L into arrow keys.
-- `Caps + H`: Left
-- `Caps + J`: Down
-- `Caps + K`: Up
-- `Caps + L`: Right
+<div className="dark:hidden">
 
-## The symbols layer
+![Eduuh-DH in the keyflow designer: the base layer with coloured badges showing what each key does on the Win, Left Alt and Right Alt layers](/images/my-keyboard-layout/designer-eduuh-dh.light.webp)
 
-Reaching for `Shift + 1` to type `!` is painful. On my layout, I have a dedicated symbols layer activated by my right thumb.
-- `Thumb + Q`: !
-- `Thumb + W`: @
-- `Thumb + E`: #
+</div>
+<div className="hidden dark:block">
 
-## Conclusion
+![Eduuh-DH in the keyflow designer: the base layer with coloured badges showing what each key does on the Win, Left Alt and Right Alt layers](/images/my-keyboard-layout/designer-eduuh-dh.webp)
 
-It took about a month to regain my typing speed, but the ergonomic benefits were worth it immediately. My wrists no longer hurt after a long day of coding.
+</div>
+
+The big letter on each key is what it types. The small label in the corner is
+the physical key. The coloured badges are the layers: green for Win, orange for
+Left Alt, blue for Right Alt.
+
+## The base layer
+
+The letters follow Colemak's idea. The keys you type most sit under your
+resting fingers.
+
+| Row | Physical keys | What they type |
+|---|---|---|
+| Top | Q W E R T Y U I O P | Q W F P G V J L U Y |
+| Home | A S D F G H J K L ; ' | A R S T D / K N E I O |
+| Bottom | Z X C V B N M , . / | X C B V `-` Z M H , . |
+
+Two keys aren't standard Colemak. `H` types `/`, so slash sits on the home row.
+`B` types `-`. One oddity falls out of that: `V` is on two keys. Physical `Y`
+and physical `V` both type it.
+
+## Modifiers, moved
+
+| Physical key | Acts as |
+|---|---|
+| Caps Lock | Left Shift |
+| Left Shift | Left Ctrl |
+| Right Shift | Right Ctrl |
+| Enter | Right Shift |
+| Right Ctrl | Print Screen |
+| Left Win | The Win layer trigger |
+
+Caps Lock never toggles caps. It's Shift. Both Shift keys become Ctrl.
+
+Enter becomes Right Shift. That sounds like it costs me Enter. It doesn't,
+because Enter lives on the Right Alt layer.
+
+## The number row is for code
+
+Without Shift, the number row types symbols:
+
+| Key | Types | Key | Types |
+|---|---|---|---|
+| `` ` `` | `?` | 7 | `*` |
+| 1 | `!` | 8 | `/` |
+| 2 | `[` | 9 | `'` |
+| 3 | `]` | 0 | `)` |
+| 4 | `"` | `-` | `(` |
+| 5 | `{` | `=` | `\` |
+| 6 | `}` | `]` | `:` |
+
+Hold Shift and the normal digit comes back. keyflow calls these no-modifier
+combos. It won't fire one while any modifier is held, or `Ctrl+2` would turn
+into `Ctrl+[`.
+
+## Three layers
+
+### Left Alt: a numpad under the right hand
+
+![The Left Alt layer: digits on the right hand around I O P and K L ; '](/images/my-keyboard-layout/layer-numpad.webp)
+
+| Physical keys | Type |
+|---|---|
+| 9 0 `-` | 7 8 9 |
+| I O P | 4 5 6 |
+| K L `;` | 1 2 3 |
+| `'` | 0 |
+| J | `\` |
+
+The same layer puts `$`, `%`, `#` and `+` on N, M, comma and U.
+
+### Right Alt: arrows, Enter and symbols
+
+![The Right Alt layer: arrows on K L O ;, Enter on the quote key, and symbols on the left hand](/images/my-keyboard-layout/layer-arrows.webp)
+
+Arrows sit on K, L, O and `;`: left, down, up, right. The quote key next to
+them is Enter. So giving away the real Enter key costs nothing.
+
+The left hand gets the symbols:
+
+| Keys | Type | Keys | Type |
+|---|---|---|---|
+| Q | `@` | F | `!` |
+| W | `~` | G | `?` |
+| E | `<` | Z | `*` |
+| R | `>` | X | `` ` `` |
+| T | `^` | C | `&` |
+| A | `\` | V | `\|` |
+| S | Escape | D | `9` |
+
+### Left Win: workspaces
+
+![The Win layer: holding Left Win turns A to J into keypad keys 1 to 7](/images/my-keyboard-layout/layer-win.webp)
+
+Hold Left Win and the home row from A to J sends keypad 1 to 7, which switches
+workspaces. On Windows keyflow swallows the Win key itself. On Linux it lets the key
+through as Super.
+
+## Editing it without writing JSON
+
+keyflow has a [web designer](https://eduuh.github.io/keyflow/). Import
+`config.json` and you get the screenshot at the top of this post: every key,
+every layer, a badge for each layer binding.
+
+- **Remapping.** Click a key, then pick its output from tabs of letters,
+  numbers, symbols, modifiers and navigation keys.
+- **Layers.** Each layer is a tab with its trigger modifiers. Add one, rename
+  it, change what holds it.
+- **Per-platform overrides.** Edit Shared, or switch to Linux, Windows or macOS
+  and edit only what differs. My Linux override is two lines: Left Ctrl becomes
+  Left Alt, and keyflow stops swallowing the Win key.
+- **Exporting.** The layer pictures in this post are its PNG exports.
+
+It writes back the same JSON keyflow reads. Nothing gets lost between the
+picture and the file.
+
+## The part that's still rough
+
+keyflow is solid on Windows. Linux support is experimental. It builds and
+passes its tests, but a green build doesn't prove every keyboard and every app
+behave.
+
+The other rough edge is the docs. The repo has a written spec of Eduuh-DH, and
+the config has already moved past it in a couple of places. When they disagree,
+the config wins. A test checks every mapping in it. The spec has no test.
+
+Getting used to a new layout cost me about a month of typing speed.
