@@ -1,0 +1,125 @@
+---
+title: Four Panels on a Flat Roof
+slug: solar-install
+publishedAt: '2026-12-01'
+summary: >-
+  The physical side of my power backup: four 625 W bifacial panels on steel
+  frames, wired as two strings of two into a 3 kW Growatt. What the nameplate
+  says, what the wiring does with it, and the part I still can't see.
+image: /images/covers/solar-install.webp
+imageLight: /images/covers/solar-install.light.webp
+tags:
+  - Infrastructure
+  - Smart Home
+published: true
+status: published
+series:
+  title: Home Lab
+  order: 19
+---
+
+My power posts are all numbers. Load, solar, grid, runtime. None of them show
+the thing on the roof that makes the numbers, so this one does.
+
+The short version: four panels, about 2.5 kW, sitting on two steel frames on a
+flat concrete roof. An installer did the roof. I did everything from the
+inverter inward.
+
+![Four solar panels on low steel frames on a flat concrete roof, in two pairs](/images/solar-array-2026.jpg)
+
+## What's up there
+
+| Part | What it is |
+|---|---|
+| Panels | 4 × Jinko JKM625N-66HL4M-BDV, N-type, bifacial |
+| Array | 2.5 kW at standard test conditions |
+| Wiring | Two strings of two panels, in parallel |
+| Inverter | Growatt SPF 3000TL HVM-24, 3 kW hybrid, 24 V |
+| Battery | 2 × SRNE SR-EOS02B-24, 5.12 kWh LiFePO4 |
+
+The battery and inverter came first. They were a backup for power cuts and
+nothing more. The panels are what turned it into
+[the thing that runs the house](/blog/my-power-backup-system).
+
+## Read the nameplate
+
+Every number below comes off the label on the back of one panel.
+
+![The nameplate on the back of a Jinko JKM625N-66HL4M-BDV panel](/images/solar-panel-nameplate.jpg)
+
+| | Front only (STC) | With rear gain (BNPI) |
+|---|---|---|
+| Max power | 625 W | 690 W |
+| Voltage at max power | 40.88 V | 40.88 V |
+| Current at max power | 15.29 A | 16.88 A |
+| Open-circuit voltage | 49.28 V | 49.26 V |
+| Short-circuit current | 16.14 A | 17.83 A |
+
+Each panel is 2382 × 1134 mm and weighs 32.4 kg. Four of them is about 130 kg
+and close to 11 m² of glass.
+
+The second column is the bifacial part. The back of the panel is glass too, and
+it makes power from light bouncing up off the roof. Jinko's 690 W figure
+assumes 135 W/m² hitting the rear. I have no idea what my concrete roof
+actually reflects. So I count the panel as 625 W and treat anything extra as
+weather.
+
+<Callout type="gotcha" title="The big number on the label is not the one you get">
+
+A bifacial panel advertises two ratings, and the bigger one depends on what's
+underneath it. Plan with the front-only STC figure. The rear gain is real, but
+it belongs to your roof, not to the panel.
+
+</Callout>
+
+## Two strings of two
+
+The four panels aren't one long chain. They're two strings of two, and the two
+strings meet in parallel before the inverter.
+
+| | One panel | One string (2 in series) | Array (2 strings in parallel) |
+|---|---|---|---|
+| Open-circuit voltage | 49.28 V | 98.6 V | 98.6 V |
+| Voltage at max power | 40.88 V | 81.8 V | 81.8 V |
+| Current at max power | 15.29 A | 15.29 A | 30.6 A |
+| Short-circuit current | 16.14 A | 16.14 A | 32.3 A |
+
+Series adds voltage. Parallel adds current. Two of each keeps the voltage under
+100 V, even with the panels open-circuit on a cold, bright morning when their
+voltage peaks.
+
+The trade is current. Thirty amps down a roof run means the cable size and the
+fusing matter more than they would for one high-voltage string.
+
+## The inverter side
+
+The Growatt is a 3 kW unit on a 24 V battery. The array is about 2.5 kW, so the
+panels never ask the inverter for more than it can take. On a clear day they're
+the limit, not the inverter.
+
+Two settings do most of the work:
+
+- **Charger source: Solar only.** The battery charges from the roof and never
+  from mains.
+- **Output: Solar/Battery/Utility.** The house runs on the panels first, then
+  the battery, and the grid only when both are out.
+
+The batteries talk to the inverter over CAN, so it reads the real state of
+charge from their BMS instead of guessing from voltage.
+
+From the inverter it goes to a Raspberry Pi running Solar Assistant, then MQTT,
+then Home Assistant. That pipeline has
+[its own post](/blog/home-assistant-solar-inverter).
+
+## The part I can't see
+
+Home Assistant has no inverter data from 12 September to 29 November. No load,
+no solar, no battery. The array was up there the whole time, presumably making
+power. I can't show you any of it.
+
+It came back on 30 November. I haven't found out why it stopped. The panels
+kept working. The thing watching them didn't.
+
+That's the honest caveat on this whole series. The roof is the reliable part.
+Everything I wrote to measure it has failed more often than four sheets of
+glass on a steel frame.
