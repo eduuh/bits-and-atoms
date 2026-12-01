@@ -1,0 +1,221 @@
+---
+title: Letting the Grid Carry the Washing Machine
+slug: inverter-grid-assist
+publishedAt: '2026-12-01'
+summary: >-
+  I had Home Assistant switch my inverter to the grid whenever the house pulled
+  hard, so the battery could sit out the washing machine. The inverter lied
+  about one mode, another mode's name lied about what it did, and a thermostat
+  flapped the transfer relay all day.
+tags:
+  - Infrastructure
+  - Smart Home
+published: true
+status: published
+series:
+  title: Home Lab
+  order: 15
+---
+
+My inverter runs in Solar/Battery/Utility, SBU for short. Solar carries the
+load, the battery covers whatever solar can't, and the grid is the last resort.
+That's the right default in a house where the grid is the unreliable part.
+
+It's the wrong default for a washing machine that pulls about 1.9 kW. A wash
+cycle takes a real bite out of a 5.12 kWh bank while mains sits right there,
+available. What I wanted was simple: when the house pulls hard, let the grid
+take it. When it goes quiet, go back to SBU.
+
+That took three commits over three days, and each of them fixed the one before.
+
+## Solar Assistant couldn't do it
+
+The obvious place for this rule is Solar Assistant, the Pi that already talks to
+the inverter. It has a rule table. But that table can only trigger on time,
+battery state of charge, battery voltage, grid voltage, grid frequency and PV
+forecast.
+
+Load power isn't on the list. So the rule had to live in Home Assistant, which
+has both the load sensor and a select entity for the inverter's output source
+priority.
+
+That meant going back on something. In
+[the post where I wired Home Assistant to the inverter](/blog/home-assistant-solar-inverter)
+I left Solar Assistant's **Allow setting changes** off on purpose. To make this
+work I turned it on. That switch isn't scoped to one control. It opened write
+access to all nine inverter controls Home Assistant exposes, not just the one I
+needed.
+
+## The mode that named exactly what I wanted
+
+The inverter offers four output source priorities, and one of them is literally
+Solar/Utility/Battery. Solar first, then the grid, battery last. That's the
+behaviour, spelled out.
+
+I picked it. Home Assistant published the command. Solar Assistant logged this:
+
+```
+Set 'Output source priority' to 'Solar/Utility/Battery': Saved.
+```
+
+And the value never changed. Not in the MQTT state topic, not on Solar
+Assistant's own settings page.
+
+<Callout type="gotcha" title="Saved. Except it wasn't">
+
+This wasn't permissions, and it wasn't a read-only register. The same entity
+accepted Solar first and Utility first and applied both within 25 seconds. Only
+Solar/Utility/Battery was thrown away, with a success message on top.
+
+I only found that by trying each option in turn. If I'd stopped at the first
+failure I'd have written down "writes don't work", and that would've been
+wrong.
+
+</Callout>
+
+So the first version used Solar first instead. The name reads like solar, then
+grid, then battery. Close enough, I thought.
+
+## The name was wrong too
+
+It wasn't close enough. I held Solar first for two minutes with mains present at
+237 V and the load peaking at 1384 W. The grid contributed 0 W. The battery
+carried all of it.
+
+On a Growatt SPF, Solar first means solar, then battery, then utility. That's
+near enough SBU. It did nothing for me.
+
+Utility first is the one that actually moves the load. Same conditions,
+measured:
+
+| Mode | Load | Battery | Grid |
+|---|---|---|---|
+| Solar/Battery/Utility | 385 W | -355 W (discharging) | 0 W |
+| Utility first | 399 W | +93 W (charging) | 409 W |
+
+The battery flips from discharging to charging, and the grid takes the load.
+
+I'd avoided Utility first at the start because it sounds like it buys power
+while the roof is producing. It doesn't here. My charger source priority is
+`Solar only`, so in Utility first the panels charge the bank instead of feeding
+the load. That's why battery power goes positive in the table. The energy gets
+stored rather than passed straight through.
+
+<Callout type="warning" title="Naming isn't behaviour">
+
+Two of the four mode names described what I wanted. One was silently refused.
+The other did something else. The only way I found out was to read the battery
+and grid power after the switch. That cost me a wrong first version.
+
+</Callout>
+
+## Hysteresis, dwell, and a reconciler
+
+Every mode change throws the inverter's transfer relay, so a
+switch isn't free. The automations got a gap and a wait on each side:
+
+| Automation | Trigger | Does |
+|---|---|---|
+| `inverter_grid_assist_high_load` | load above 1000 W for a while, grid present | Utility first |
+| `inverter_back_to_battery` | load below 600 W for 5 minutes, or grid absent | Solar/Battery/Utility |
+| `inverter_mode_reconcile` | every 10 minutes, and on startup | puts the right mode back |
+
+The gap between 600 and 1000 is deliberate. Switching back at the same number it
+switched at would leave the inverter flipping around one threshold.
+
+The reconciler is there for two failures the pair can't see. `numeric_state`
+fires on a crossing, so if Home Assistant reloads while the load is already high,
+there's no crossing left and both automations are inert. That's the same fault
+that left my first grid outage automation never firing once. And since this
+inverter accepts a write and discards it, the reconciler reads the mode back
+after 30 seconds and only alerts if it still doesn't match.
+
+I proved the chain end to end by lowering the threshold to force a real upward
+crossing:
+
+```
+14:59:34  load crosses  -> automation fired
++25s      Utility first, batt +53 charging, grid 246 W
+15:10:00  reconciler fires on its boundary
++40s      Solar/Battery/Utility, batt -214 discharging, grid 0
+```
+
+The second half of that log is the one I care about. The load never crossed 600
+on the way down, so `inverter_back_to_battery` never fired. The reconciler is
+what put the house back. That's the exact failure it was written for, and I
+got to watch it happen.
+
+The high-side dwell was one minute. A kettle finishes inside a minute.
+
+## Then something started duty-cycling
+
+Two days later the house was sitting in Utility first at 272 W. The transfer
+relay was switching roughly every ten minutes, all day, from 07:54 onward.
+
+The load history showed why. Something thermostatic was cycling: about 90
+seconds at roughly 1250 W, then about 80 seconds at roughly 250 W, over and over.
+I still don't know which appliance it is.
+
+That pattern found two bugs at once.
+
+The one-minute dwell was shorter than the 90 second burst. So every single cycle
+satisfied `above 1000 for 1 minute` and engaged grid assist. And `below 600 for
+5 minutes` could never be satisfied, because the quiet phase only lasted 80
+seconds. Nothing restored it.
+
+The reconciler made it worse. Back then it could also engage Utility first,
+whenever it caught the load above 1200 W. It sampled once every ten minutes, so
+on this load it caught the burst about half the time. The two automations took
+turns: the reconciler sent the house back to battery on a ten-minute boundary,
+and grid assist switched it to the grid about a minute later.
+
+Averaged across the cycle, the house drew about 780 W. That's under the 1000 W
+threshold. It should never have switched at all.
+
+## The fix
+
+Two changes.
+
+The dwell went to three minutes. That's comfortably longer than the burst, so
+"sustained" actually means sustained.
+
+The reconciler now only ever restores. It can put the inverter back to
+Solar/Battery/Utility when the grid is gone or the load is under 400 W. It can
+never engage Utility first. Engaging is now the job of exactly one automation,
+the one with a dwell long enough to tell a burst from a real load.
+
+The real mistake was triggering on an instantaneous reading. The proper fix is a
+smoothed average. But every smoothing integration in my Home Assistant build is
+config-flow only, with no YAML, and I keep these automations in the repo as
+YAML. A dwell longer than the duty cycle gets the same result without adding an
+integration. I'd still rather have the average.
+
+## Is it running?
+
+Enabled, yes. Doing anything, no.
+
+All three automations are switched on in Home Assistant today. The last time
+any of them fired was 7 September. The inverter sits in Solar/Battery/Utility,
+the default, and nothing has moved it in almost three months.
+
+![The automation list in Home Assistant, with the three inverter automations last triggered in early September](/images/ha-automations-2026-12.png)
+
+My network backup didn't help me here. It snapshots Home Assistant's automation
+list, and the 30 November copy doesn't show these three at all. So for a while
+I believed they were gone. The live page says otherwise. Enabled and silent
+is a worse state than gone, because it looks fine.
+
+I haven't worked out why they stopped. A trigger that never fires and a write
+that never lands look the same from the automation list.
+
+<Callout type="info" title="What I'm checking first">
+
+Whether Solar Assistant's **Allow setting changes** is still on, since it was
+the price of all this and it covers nine controls, not one. Then whether a
+heavy load has crossed 1 kW for three minutes at all since September, because
+the washing machine should have.
+
+</Callout>
+
+The inverter told me "Saved." for a write it threw away. I believe the battery
+power reading now, not the log line.
