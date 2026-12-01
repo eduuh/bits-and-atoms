@@ -1,0 +1,197 @@
+---
+title: Alerts That Wake the Right Person
+slug: who-gets-woken
+publishedAt: '2026-12-01'
+summary: >-
+  One notify call in Home Assistant reached every phone in the house, which was
+  right for a dying battery and wrong for everything else. Routing by severity,
+  a watchdog for a phone that goes quiet, and how the cluster's own alerts
+  finally reach me.
+tags:
+  - Infrastructure
+  - Smart Home
+published: false
+status: draft
+series:
+  title: Home Lab
+  order: 18
+---
+
+The 20% battery alert in my house is built to break through a silenced phone at
+3am. That's the point of it. At 20% the guard is about to shut the servers down,
+and I want to know.
+
+The problem was who else it would wake. Every power alert went out through
+`notify.notify`, and `notify.notify` fans out to every companion app registered
+with Home Assistant. With one phone, that's fine. The moment a second person
+signs in, they get the 3am alert too. They also get the daily solar summary and
+every 50% battery notice.
+
+This post is about fixing that, and about two other ways my alerts were quietly
+going nowhere. The battery tiers and the shedding they drive are in
+[the solar inverter post](/blog/home-assistant-solar-inverter). I won't repeat
+them here.
+
+## Critical keeps the fan-out
+
+Every alert in the house goes through one script, `power_notify`. It always
+writes a `persistent_notification` to the UI, then pushes to a phone. So the
+routing change was one variable in one file:
+
+```yaml
+- variables:
+    delivery: >-
+      {{ 'notify.notify' if severity == 'critical'
+         else 'notify.mobile_app_<my phone>' }}
+
+- action: "{{ delivery }}"
+  continue_on_error: true
+```
+
+Critical keeps the fan-out. Warning and info go to one device.
+
+The direction matters more than the code. I could have written it the other way
+round: list the phones that get critical, send everything else to all of them.
+That breaks the first time someone adds a phone. With the fan-out on critical, a
+phone registered later is in "wake everybody" automatically, and out of the
+routine traffic automatically. Nobody edits this file to add a household member.
+**Adding a person should never be the reason someone gets woken at 3am about
+nothing.**
+
+| Severity | Goes to | How hard it interrupts |
+|---|---|---|
+| `critical` | every phone | breaks through silent and DND |
+| `warning` | my phone | normal push |
+| `info` | my phone | silent |
+
+The commit records one end-to-end test: a real info-level alert, rendered and
+routed to the one device. Home Assistant's snapshot now lists two
+`mobile_app` registrations, so the fan-out has something to fan out to.
+
+## A phone that stops talking
+
+Presence and battery readings come from the companion app on my phone. Android's
+battery optimisation will suspend that app. When it does, the app stops
+reporting, and Home Assistant marks nothing unavailable. The entities keep their
+last value and look healthy.
+
+So a tracker frozen at `not_home` looks exactly like a phone that is really
+away. A battery reading frozen at 74% looks like a phone that hasn't moved a
+percent. That's the same failure that already cost me a day elsewhere: data
+that is stale but not marked stale.
+
+I wrote a watchdog for it. It fires when the phone's battery sensor hasn't
+reported in four hours, and sends an all-clear once it reports again:
+
+```yaml
+value_template: >-
+  {{ (now() - states.sensor.<phone>_battery_level.last_reported)
+       .total_seconds() > 14400 }}
+```
+
+It uses `last_reported`, not `last_changed`. A phone resting on a charger at
+100% changes nothing for hours, so `last_changed` would call it dead.
+`last_reported` moves on every write, changed or not.
+
+It alerts at `warning`, not `critical`. That's on purpose. The push goes to the
+phone that has stopped talking, so it's best-effort by nature. The channel that
+survives is the `persistent_notification` that `power_notify` always writes.
+
+<Callout type="warning" title="It isn't running">
+
+The watchdog is in the repo. It is not in Home Assistant. My last device
+snapshot, from 30 November, lists every live automation by id, and there are
+thirteen of them: power, solar, loads, shedding, and the Alertmanager webhook.
+The phone watchdog is not one of them.
+
+So for now, a frozen phone is still silent. The thing I wrote to stop trusting
+stale data is itself a file nobody loaded.
+
+</Callout>
+
+## Home was 3 km away
+
+Presence had a second problem, and this one was worse. The home zone was
+configured 3.05 km from the house. My person entity and both device trackers
+read `not_home` while I stood in the kitchen.
+
+Nothing reported it. `not_home` is a perfectly ordinary state. A misplaced zone
+looks exactly like being out. Any "nobody is home, shed the load" automation
+built on it would have switched the house off with me in it.
+
+The fix was to move the zone to the phone's actual position and widen the
+radius from 100 m to 150 m. The position fix that produced the wrong reading
+had 100 m accuracy. The fixes that came after a `request_location_update` were
+3 to 36 m. The zone lives in Home Assistant's
+core config, not in my repo, so the backup doesn't capture it.
+
+This is why the presence shedding in the solar post carries three guards. A
+phone that isn't reporting can't vote, and fifteen minutes of absence is
+required before anything switches off.
+
+## How the cluster reaches a phone
+
+This part changed three times, and the order matters.
+
+**August.** Fifteen alerts were firing in Alertmanager and none could be
+delivered. All four Discord receivers still had `REPLACE_ME` as their webhook
+URL. That included `AlertmanagerFailedToSendAlerts`, the alert whose only job is
+to say delivery is broken. It routed into the same broken receiver. The default
+receiver had no configs at all, so anything unmatched was dropped.
+
+I pointed Alertmanager at a Home Assistant webhook that calls `power_notify`.
+It was the one path I already knew reached my phone, and it had severity
+handling built in. No new credential.
+
+<Callout type="gotcha" title="HTTP 200 is not delivery">
+
+Home Assistant returns 200 for a webhook it rejects. The automation's
+`last_triggered` also lied, showing `None` from a stale shutdown snapshot. What
+I trusted in the end was three `automation_triggered` rows in HA's recorder
+database for three POSTs.
+
+</Callout>
+
+I expected the phone to get noisy straight away. `LonghornVolumeDetached` was
+firing nine times for one detached volume. That noise was always there. It just
+had nowhere to go before.
+
+**30 November.** `nethealth` is a daily check on Proxmox that tests every
+device, resolver and backup. For months its failures sat in JSON files nobody
+read. Pi-hole 1 was down and the cluster dead for 80 days without one alert. Now
+it pushes any failing check to an ntfy.sh topic, and only failures, so a push
+always means "look at this".
+
+I do run ntfy inside the cluster. `nethealth` doesn't use it, and shouldn't.
+Alerting that lives in the cluster dies with the cluster.
+
+**1 December.** Critical alerts now also go to Telegram, through an n8n
+workflow. I checked the live Alertmanager config rather than the repo, because
+the config moved into 1Password the day before and the repo no longer shows it:
+
+| Alert | Receiver |
+|---|---|
+| `Watchdog` | n8n dead-man switch |
+| `severity: critical` | n8n to Telegram, then Home Assistant |
+| `severity: warning` | Home Assistant |
+| anything else | Home Assistant |
+
+Criticals go to both, on purpose. The dead-man switch is the other half.
+`Watchdog` fires forever by design. Alertmanager posts it to n8n every five
+minutes, and if fifteen minutes pass with no heartbeat, Telegram says alerting
+is down. In August I sent `Watchdog` to a `null` receiver, because it was meant for an
+external dead-man switch I didn't have. Now I do.
+
+## What this doesn't cover
+
+n8n runs in the cluster. So the dead-man switch catches Alertmanager dying, not
+the whole cluster dying. If the cluster goes down, n8n goes with it, and so does
+the thing meant to notice. That case belongs to `nethealth` on Proxmox, which is
+exactly why it pushes to a server outside the house.
+
+The Telegram workflow has run five times since this morning, all successful. I
+haven't followed one of those runs to my phone, and I don't know which alerts
+they were. And the Home Assistant webhook automation that receives the cluster's
+alerts exists only in Home Assistant. It isn't in the repo.
+
+The phone watchdog has been sitting in git since August.

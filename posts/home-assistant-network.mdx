@@ -1,0 +1,198 @@
+---
+title: Home Assistant on a Segmented Network
+slug: home-assistant-network
+publishedAt: '2026-12-01'
+summary: >-
+  Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
+  Getting a Zigbee stick, device discovery and the network's own health across
+  that line took a USB id, an mDNS repeater I'm only half happy with, and twelve
+  MQTT entities.
+tags:
+  - Infrastructure
+  - Smart Home
+published: false
+status: draft
+series:
+  title: Home Lab
+  order: 17
+---
+
+My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
+laptops, the Pi-holes and the servers live. IOT is `10.30.0.0/24` on VLAN 30,
+where the smart plugs, the TV and anything else I don't trust go. The
+[firewall rules](/blog/opnsense-firewall) keep IOT away from everything except
+DNS and the internet.
+
+Home Assistant sits on TRUSTED. Almost everything it controls sits on IOT. That
+is the right way round, because TRUSTED can reach IOT and IOT can't reach back.
+But it means three things don't work out of the box: a USB radio inside a VM,
+discovery across the VLAN boundary, and getting the network's own health into
+the same dashboard as everything else.
+
+## The VM
+
+Home Assistant OS runs as VM 102 on the Proxmox box from
+[the hardware post](/blog/homelab-hardware). The image is UEFI-only, so the VM
+is `machine: q35` with `bios: ovmf`, plus a small EFI disk for the firmware's
+variables.
+
+It gets `10.10.0.52` from a Kea reservation tied to the VM's MAC, so the address
+survives a rebuild as long as the MAC does, and the backup script finds it
+through the device inventory file in my homelab repo, which carries one comment
+I'm glad I wrote down:
+
+```bash
+# Home Assistant OS — Proxmox VM 102. Serves on port 80, not 8123: :8123
+# redirects there, which is easy to misread as the service being down.
+HA_HOST=10.10.0.52
+HA_CTID=102
+```
+
+<Callout type="gotcha" title="Port 8123 is not where it lives">
+
+Everyone's muscle memory says Home Assistant is on `:8123`. Mine answers on
+port 80, and `:8123` redirects there. A health check that probes 8123 and
+wants a `200` gets a redirect instead, and reads a healthy install as down.
+The daily check probes `http://10.10.0.52/` now.
+
+</Callout>
+
+Memory is the part that has moved. When I built it in August it had 4096 MB
+with a 2048 MB balloon floor, so it could hand memory back to the 8 GB host
+when idle. The config today says a flat 2048 MB with ballooning off. The guest
+list in the same snapshot still shows the running VM at 4096, which looks like
+a change waiting for the next restart. I haven't checked that yet.
+
+The disk is 32 GB, and the VM is in both nightly vzdump jobs, one to each NVMe.
+That backs up the VM. Home Assistant's own backup is still the only thing that
+restores its database and add-ons.
+
+## The Zigbee stick, by USB id
+
+The coordinator is a Nabu Casa SkyConnect. The obvious way to hand it to the VM
+is the device path, `/dev/ttyUSB0`. I passed it by USB vendor and product id
+instead:
+
+```
+usb0: host=10c4:ea60
+```
+
+The `ttyUSB` numbers come from enumeration order. Plug in something else first,
+reboot, and the stick that was `ttyUSB0` is now `ttyUSB1`. The VM gets handed
+whatever is at the old path, or nothing. Zigbee stops working, and nothing
+anywhere says why. Matching on the id follows the stick to whatever port it
+lands on.
+
+The id has a catch. `10c4:ea60` is Silicon Labs' generic CP210x UART bridge,
+not something unique to the SkyConnect. If I ever plug a second CP210x board
+into the host, two devices match the same rule. I haven't tested which one
+Proxmox picks, and I'd rather not find out by accident.
+
+Passthrough also fails quietly in the other direction. If the stick gets
+unplugged, or the host grabs it after a reboot, every Zigbee device goes dead
+and Home Assistant gives no clue. So the 07:00 health check on Proxmox asks
+QEMU directly:
+
+```bash
+qm monitor 102 <<< 'info usb' | grep -ci 'skyconnect'
+```
+
+Zero matches is a failure, and failures push to my phone.
+
+Honestly, it's guarding a radio that isn't doing anything yet. The coordinator
+is installed and idle.
+
+## Discovery across the wall
+
+This is the one that catches everyone. Home Assistant could reach every IOT
+device by IP, and found none of them. mDNS and SSDP are link-local multicast.
+They don't cross a router, and a VLAN boundary is a router.
+
+The fix is `mdns-repeater` on OPNsense. It listens for announcements on one
+interface and re-emits them on the others. Mine repeats between `lan` and
+`opt1`, TRUSTED and IOT, and nothing else. I checked it by watching my
+MacBook's announcement from TRUSTED show up inside IOT with a source of
+`10.30.0.1`, the firewall's IOT address.
+
+<Callout type="warning" title="The repeater only goes both ways">
+
+`mdns-repeater` is bidirectional and can't be made one-way. Turning it on so
+Home Assistant can hear IOT also means every IOT device can hear what TRUSTED
+announces: laptop names, printers, whatever advertises itself.
+
+That's information, not access. The firewall still blocks IOT from reaching
+any of it. But it is a real softening of the wall, and the alternative was
+adding every device to Home Assistant by IP. I took the trade.
+
+</Callout>
+
+Two interfaces are deliberately left out. The WireGuard tunnel to Surfshark
+doesn't get it, because announcing my house into a VPN provider's network is a
+different mistake. And OFFICE (`10.20.0.0/24`), the work segment, isn't in the list
+either. As of the 30 November config snapshot the repeater is
+still enabled on exactly `lan,opt1`.
+
+DNS has moved on since August too. IOT now gets both Pi-holes from DHCP,
+`10.10.0.106` first and `10.10.0.105` second, with one firewall pass rule for
+each on port 53. The gateway resolver on `10.30.0.1` still answers unfiltered,
+so a device that hardcodes its gateway as DNS skips the blocklists. Closing that
+is on the list.
+
+## The network, as Home Assistant entities
+
+I already had the numbers. OPNsense knew gateway latency and loss, Pi-hole knew
+query counts, and a cron job on Proxmox logged bandwidth and speed tests to CSV.
+None of it was anywhere I'd look.
+
+The [solar post](/blog/home-assistant-solar-inverter) already put an MQTT broker
+in the middle of the house, with Home Assistant building entities from discovery
+messages. So `net-mqtt.sh` runs on Proxmox every 5 minutes and publishes to the
+same broker. No HACS, and no YAML edited inside HAOS.
+
+| Source | Entities |
+|---|---|
+| OPNsense gateways | WAN latency, WAN loss, WAN up, VPN latency, VPN loss, VPN up |
+| Pi-hole 2 | DNS queries, DNS blocked, DNS block rate |
+| netstats | Data used today, last speed down, last speed up |
+
+That's 12 entities. Every one carries `expire_after: 1200`, so twenty minutes
+without a sample turns it **Unavailable** instead of showing a stale number.
+
+The gateway figures come straight off OPNsense's `dpinger` sockets, which emit
+`<name> <latency_us> <stddev_us> <loss_pct>`. That's the same number the
+firewall acts on when it decides a gateway is down, so Home Assistant and the
+firewall can't disagree. Pi-hole v6 answers `/api/stats/summary` without auth
+over loopback, so the script goes in through `pct exec` into the container.
+No token to store.
+
+Two bugs showed up in dry-run, and both would have looked fine on a dashboard:
+
+- **The gateway read came back empty.** OPNsense's root shell is csh, which
+  mangles nested quoting. With nothing to parse, the script reported WAN down
+  with 100% loss on a healthy link. The remote command now ships as base64.
+- **Pi-hole reported 19 queries against a real 2648.** A greedy `sed` matched a
+  `total` inside a nested object. It's a proper JSON parse now.
+
+The first one came back later in a worse form, a day of reported outage on a
+healthy link, which I wrote up in [The Checks That Lied](/blog/checks-that-lied).
+Today an unread gateway publishes `null`, and an `availability_template` turns
+the gateway entities **Unavailable** instead of `WAN up` falling to `OFF`. The
+DNS and bandwidth entities stay up, because their numbers are still good.
+
+The script also re-announces its discovery documents on every run now, not
+only at install. The solar post has the story of why: a broker restart wiped
+them and every entity sat Unavailable with no error.
+
+One gap I live with: the DNS numbers only count Pi-hole 2. Since 30 November
+it's first in every segment's DHCP, so it should see most queries. I haven't
+measured how many go to the other one.
+
+## What's still open
+
+Home Assistant itself is behind. The snapshot shows core `2026.8.2` with
+`2026.11.3` available. The VM has a backup on two disks in the same box, and
+nothing off-site.
+
+The switching hardware moved under all of this too. In August a MikroTik RB2011
+split TRUSTED from IOT. It's retired. A hEX RB750Gr3 does that job now, with
+`ether4` and `ether5` as the IOT ports. The hEX has no Wi-Fi.
