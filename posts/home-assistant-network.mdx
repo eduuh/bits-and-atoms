@@ -183,7 +183,16 @@ The script also re-announces its discovery documents on every run now, not
 only at install. The solar post has the story of why: a broker restart wiped
 them and every entity sat Unavailable with no error.
 
-One gap I live with: the DNS numbers only count Pi-hole 2. Since 30 November
+Here's a day of it, WAN against the VPN tunnel:
+
+![Home Assistant history over 24 hours: WAN up the whole time, WAN latency flat around 10 ms, VPN latency around 57 ms](/images/ha-network-history-2026-12.png)
+
+The gateway half works. The DNS half doesn't, right now. Queries, blocked and
+block rate all read 0 today, which a busy Pi-hole never does. That's the same
+class of bug as the 100% loss: a failed read turned into a confident number.
+I haven't fixed it yet.
+
+Even when it works, the DNS numbers only count Pi-hole 2. Since 30 November
 it's first in every segment's DHCP, so it should see most queries. I haven't
 measured how many go to the other one.
 

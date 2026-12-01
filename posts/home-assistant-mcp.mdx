@@ -5,7 +5,8 @@ publishedAt: '2026-12-01'
 summary: >-
   Home Assistant's MCP server let Claude read my house, but only the entities
   exposed to Assist. On a fresh install that was five, none of them about
-  power. So I picked nineteen by hand and put the list in git.
+  power. So I picked nineteen by hand and put the list in git. Then the list
+  drifted, and git didn't notice.
 tags:
   - Smart Home
   - AI
@@ -165,11 +166,19 @@ and issue a new one. Nothing else depends on it, so that's instant.
 ## The honest limit
 
 The markdown file is a record, not enforcement. The actual list lives in Home
-Assistant. If I expose something new from the UI and forget to update the file,
-git keeps telling me the old story, and nothing will flag it. The `network/`
-folder is a backup, not GitOps, and this file is the same.
+Assistant. If the list changes in the UI, git keeps telling me the old story,
+and nothing will flag it. The `network/` folder is a backup, not GitOps, and
+this file is the same.
 
-It's still better than the alternative, which was a decision about what a model
-can see in my house that existed only as checkboxes in a settings page.
+That isn't hypothetical. When I opened the Expose page in December to take a
+screenshot for this post, it held eleven entities, not nineteen:
 
-The model can see nineteen things now. I can tell you which ones, and why.
+![Home Assistant's Expose page in December 2026, showing eleven entities: the smart sockets, the TV, two inverter temperatures, the shopping list and the Solar Assistant CPU temperature](/images/ha-exposed-entities-2026-12.png)
+
+The smart sockets, the TV, two inverter temperatures, the shopping list. None
+of the battery, guard or network entities I chose in August. I don't know when
+they dropped off. The file in git still lists all nineteen.
+
+So today the model sees roughly what a fresh install would have shown it, plus
+some plugs it can switch. The fix is to re-expose the nineteen and then check
+the live list against the file on a schedule, not on faith.

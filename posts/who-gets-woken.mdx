@@ -97,15 +97,12 @@ It alerts at `warning`, not `critical`. That's on purpose. The push goes to the
 phone that has stopped talking, so it's best-effort by nature. The channel that
 survives is the `persistent_notification` that `power_notify` always writes.
 
-<Callout type="warning" title="It isn't running">
+<Callout type="warning" title="My snapshot said it wasn't running">
 
-The watchdog is in the repo. It is not in Home Assistant. My last device
-snapshot, from 30 November, lists every live automation by id, and there are
-thirteen of them: power, solar, loads, shedding, and the Alertmanager webhook.
-The phone watchdog is not one of them.
-
-So for now, a frozen phone is still silent. The thing I wrote to stop trusting
-stale data is itself a file nobody loaded.
+My device backup from 30 November lists Home Assistant's automations, and the
+watchdog isn't in it. For a day I believed the phone check was a file nobody
+loaded. Then I opened Home Assistant. The watchdog is enabled and fired 18
+minutes before I looked. The snapshot was the stale thing, not the house.
 
 </Callout>
 

@@ -192,22 +192,28 @@ integration. I'd still rather have the average.
 
 ## Is it running?
 
-No, as far as I can tell.
+Enabled, yes. Doing anything, no.
 
-My network backup snapshots Home Assistant's live automation list. The one from
-30 November has thirteen automations: power, solar, scheduled loads, shedding,
-and an Alertmanager webhook. None of the three inverter automations are in it.
-The YAML is still in the repo. The appliance wasn't running it.
+All three automations are switched on in Home Assistant today. The last time
+any of them fired was 7 September. The inverter sits in Solar/Battery/Utility,
+the default, and nothing has moved it in almost three months.
 
-I haven't worked out when or why it left. So read this as what I built and what
-it taught me, not as how my house runs today.
+![The automation list in Home Assistant, with the three inverter automations last triggered in early September](/images/ha-automations-2026-12.png)
 
-<Callout type="info" title="What I'd check before turning it back on">
+My network backup didn't help me here. It snapshots Home Assistant's automation
+list, and the 30 November copy doesn't show these three at all. So for a while
+I believed they were gone. The live page says otherwise. Enabled and silent
+is a worse state than gone, because it looks fine.
+
+I haven't worked out why they stopped. A trigger that never fires and a write
+that never lands look the same from the automation list.
+
+<Callout type="info" title="What I'm checking first">
 
 Whether Solar Assistant's **Allow setting changes** is still on, since it was
-the price of all this and it covers nine controls, not one. And whether the
-thermostatic load is still there, because it's the reason the dwell is three
-minutes and not one.
+the price of all this and it covers nine controls, not one. Then whether a
+heavy load has crossed 1 kW for three minutes at all since September, because
+the washing machine should have.
 
 </Callout>
 
