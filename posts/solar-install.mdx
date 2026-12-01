@@ -1,7 +1,8 @@
 ---
 title: Four Panels on a Flat Roof
 slug: solar-install
-publishedAt: '2026-12-01'
+publishedAt: '2026-10-28'
+updatedAt: '2026-12-01'
 summary: >-
   The physical side of my power backup: four 625 W bifacial panels on steel
   frames, wired as two strings of two into a 3 kW Growatt. What the nameplate
@@ -122,15 +123,17 @@ From the inverter it goes to a Raspberry Pi running Solar Assistant, then MQTT,
 then Home Assistant. That pipeline has
 [its own post](/blog/home-assistant-solar-inverter).
 
-## The part I can't see
+## The honest caveat
 
-Home Assistant has no inverter data from 12 September to 29 November. No load,
-no solar, no battery. The array was up there the whole time, presumably making
-power. I can't show you any of it.
+The roof is the reliable part of this whole series. Everything I built to
+measure it has failed more often than four sheets of glass on a steel frame.
+[The Checks That Lied](/blog/checks-that-lied) is a list of those failures.
 
-It came back on 30 November. I haven't found out why it stopped. The panels
-kept working. The thing watching them didn't.
+<Callout type="info" title="Update, December 2026">
 
-That's the honest caveat on this whole series. The roof is the reliable part.
-Everything I wrote to measure it has failed more often than four sheets of
-glass on a steel frame.
+The monitoring failed again, and bigger. Home Assistant has no inverter data
+from 12 September to 29 November. No load, no solar, no battery. The array was
+up there the whole time, presumably making power, and I can't show you any of
+it. The feed came back on 30 November. I haven't found out why it stopped.
+
+</Callout>

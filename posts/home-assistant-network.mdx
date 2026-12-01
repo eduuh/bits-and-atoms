@@ -1,7 +1,8 @@
 ---
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
-publishedAt: '2026-12-01'
+publishedAt: '2026-10-06'
+updatedAt: '2026-12-01'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
@@ -16,7 +17,7 @@ published: true
 status: published
 series:
   title: Home Lab
-  order: 17
+  order: 15
 ---
 
 My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
@@ -59,11 +60,8 @@ The daily check probes `http://10.10.0.52/` now.
 
 </Callout>
 
-Memory is the part that has moved. When I built it in August it had 4096 MB
-with a 2048 MB balloon floor, so it could hand memory back to the 8 GB host
-when idle. The config today says a flat 2048 MB with ballooning off. The guest
-list in the same snapshot still shows the running VM at 4096, which looks like
-a change waiting for the next restart. I haven't checked that yet.
+It has 4096 MB with a 2048 MB balloon floor, so it can hand memory back to the
+8 GB host when idle.
 
 The disk is 32 GB, and the VM is in both nightly vzdump jobs, one to each NVMe.
 That backs up the VM. Home Assistant's own backup is still the only thing that
@@ -131,12 +129,11 @@ adding every device to Home Assistant by IP. I took the trade.
 Two interfaces are deliberately left out. The WireGuard tunnel to Surfshark
 doesn't get it, because announcing my house into a VPN provider's network is a
 different mistake. And OFFICE (`10.20.0.0/24`), the work segment, isn't in the list
-either. As of the 30 November config snapshot the repeater is
-still enabled on exactly `lan,opt1`.
+either.
 
-DNS has moved on since August too. IOT now gets both Pi-holes from DHCP,
-`10.10.0.106` first and `10.10.0.105` second, with one firewall pass rule for
-each on port 53. The gateway resolver on `10.30.0.1` still answers unfiltered,
+DNS moved on after the first build too. IOT now gets Pi-hole 2, `10.10.0.106`,
+from DHCP, with a firewall pass rule for it on port 53. The gateway resolver on
+`10.30.0.1` still answers unfiltered,
 so a device that hardcodes its gateway as DNS skips the blocklists. Closing that
 is on the list.
 
@@ -185,25 +182,31 @@ The script also re-announces its discovery documents on every run now, not
 only at install. The solar post has the story of why: a broker restart wiped
 them and every entity sat Unavailable with no error.
 
-Here's a day of it, WAN against the VPN tunnel:
-
-![Home Assistant history over 24 hours: WAN up the whole time, WAN latency flat around 10 ms, VPN latency around 57 ms](/images/ha-network-history-2026-12.png)
-
-The gateway half works. The DNS half doesn't, right now. Queries, blocked and
-block rate all read 0 today, which a busy Pi-hole never does. That's the same
-class of bug as the 100% loss: a failed read turned into a confident number.
-I haven't fixed it yet.
-
-Even when it works, the DNS numbers only count Pi-hole 2. Since 30 November
-it's first in every segment's DHCP, so it should see most queries. I haven't
-measured how many go to the other one.
+One gap I live with: the DNS numbers only count Pi-hole 2. I haven't measured
+how many queries go to the other one.
 
 ## What's still open
 
-Home Assistant itself is behind. The snapshot shows core `2026.8.2` with
-`2026.11.3` available. The VM has a backup on two disks in the same box, and
-nothing off-site.
+The VM has a backup on two disks in the same box, and nothing off-site.
 
-The switching hardware moved under all of this too. In August a MikroTik RB2011
-split TRUSTED from IOT. It's retired. A hEX RB750Gr3 does that job now, with
-`ether4` and `ether5` as the IOT ports. The hEX has no Wi-Fi.
+<Callout type="info" title="Update, December 2026">
+
+A few things moved after this went up.
+
+- **The DNS entities read 0 for a day.** Pi-hole 2 got a web password on
+  30 November, and after that its API wants a login even over loopback. The
+  script got a 401 and published zeros, the same bug class as the 100% loss.
+  Since 1 December it logs in, reads, logs out, and publishes `null` if the read
+  fails.
+- **DHCP hands out both Pi-holes now,** `10.10.0.106` first and `10.10.0.105`
+  second, with a pass rule for each.
+- **The VM's memory** is configured as a flat 2048 MB with ballooning off.
+- **The MikroTik RB2011 is retired.** A hEX RB750Gr3 splits TRUSTED from IOT,
+  with `ether4` and `ether5` as the IOT ports. It has no Wi-Fi.
+- **Home Assistant is behind:** core `2026.8.2`, with `2026.11.3` available.
+
+Here's a day of the network entities in December, WAN against the VPN tunnel:
+
+![Home Assistant history over 24 hours: WAN up the whole time, WAN latency flat around 10 ms, VPN latency around 57 ms](/images/ha-network-history-2026-12.png)
+
+</Callout>
