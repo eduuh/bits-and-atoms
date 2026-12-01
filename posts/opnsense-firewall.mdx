@@ -51,8 +51,8 @@ pass    to anywhere                — the internet
 ```
 
 DHCP hands IoT devices the two Pi-holes as their resolvers, so those two DNS
-passes are the only way into TRUSTED. Everything else private is blocked, and what
-is left is the internet, which is the only thing an IoT device is supposed to
+passes are the only way into TRUSTED. The rules block everything else private, and
+what is left is the internet, which is the only thing an IoT device is supposed to
 reach.
 
 ## The two that look redundant
@@ -175,8 +175,8 @@ Then the trap that this firewall has now caught me with four times:
 ```
 
 The key was saved and SSH still refused me. On OPNsense, **saved is not
-applied**. Configuration is written to `config.xml` immediately, but the files a
-service actually reads are rendered separately. I have hit this with WireGuard, with
+applied**. OPNsense writes configuration to `config.xml` immediately, but each
+service renders the files it actually reads in a separate step. I have hit this with WireGuard, with
 Tailscale, with the captive portal's templates, and now with users. For SSH keys,
 the user API never writes `/root/.ssh/authorized_keys` at all. Saving the key
 through the Edit User dialog in the web UI does.

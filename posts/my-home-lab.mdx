@@ -105,7 +105,7 @@ eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
 AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 ```
 
-Nothing is exposed to the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
+The cluster doesn't face the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
 Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and External-DNS in the cluster for the internal names. Both came out in the August 2026 DNS rework. The wildcard on the Pi-holes does that job now.
 

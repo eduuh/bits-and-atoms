@@ -73,7 +73,7 @@ This is declarative infrastructure. Flux applies it, Longhorn enforces it. If so
 
 Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. Both my disks are NVMe, so both carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. They're there for the day a slower, bigger disk joins.
 
-What I do split on is replica count. There are three StorageClasses:
+What I do split on is replica count. I run three StorageClasses:
 
 | StorageClass | Replicas | Used for |
 |--------------|----------|----------|
