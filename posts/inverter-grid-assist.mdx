@@ -29,7 +29,7 @@ cycle takes a real bite out of a 5.12 kWh bank while mains sits right there,
 available. What I wanted was simple: when the house pulls hard, let the grid
 take it. When it goes quiet, go back to SBU.
 
-That took three commits over three days, and each of them fixed the one before.
+That took three commits over three days.
 
 ## Solar Assistant couldn't do it
 
@@ -45,9 +45,8 @@ priority.
 That meant going back on something. In
 [the post where I wired Home Assistant to the inverter](/blog/home-assistant-solar-inverter)
 I left Solar Assistant's **Allow setting changes** off on purpose. To make this
-work I turned it on. That switch isn't scoped to one control. It opened write
-access to all nine inverter controls Home Assistant exposes, not just the one I
-needed.
+work I turned it on. That switch opened write access to all nine inverter
+controls Home Assistant exposes.
 
 ## The mode that named exactly what I wanted
 
@@ -101,16 +100,7 @@ The battery flips from discharging to charging, and the grid takes the load.
 I'd avoided Utility first at the start because it sounds like it buys power
 while the roof is producing. It doesn't here. My charger source priority is
 `Solar only`, so in Utility first the panels charge the bank instead of feeding
-the load. That's why battery power goes positive in the table. The energy gets
-stored rather than passed straight through.
-
-<Callout type="warning" title="Naming isn't behaviour">
-
-Two of the four mode names described what I wanted. One was silently refused.
-The other did something else. The only way I found out was to read the battery
-and grid power after the switch. That cost me a wrong first version.
-
-</Callout>
+the load. That's why battery power goes positive in the table.
 
 ## Hysteresis, dwell, and a reconciler
 
@@ -145,8 +135,7 @@ crossing:
 
 The second half of that log is the one I care about. The load never crossed 600
 on the way down, so `inverter_back_to_battery` never fired. The reconciler is
-what put the house back. That's the exact failure it was written for, and I
-got to watch it happen.
+what put the house back. That's the exact failure it was written for.
 
 The high-side dwell was one minute. A kettle finishes inside a minute.
 
@@ -157,7 +146,7 @@ relay was switching roughly every ten minutes, all day, from 07:54 onward.
 
 The load history showed why. Something thermostatic was cycling: about 90
 seconds at roughly 1250 W, then about 80 seconds at roughly 250 W, over and over.
-I still don't know which appliance it is.
+I haven't found which appliance it is.
 
 That pattern found two bugs at once.
 
@@ -187,14 +176,11 @@ Solar/Battery/Utility when the grid is gone or the load is under 400 W. It can
 never engage Utility first. Engaging is now the job of exactly one automation,
 the one with a dwell long enough to tell a burst from a real load.
 
-The real mistake was triggering on an instantaneous reading. The proper fix is a
-smoothed average. But every smoothing integration in my Home Assistant build is
+The mistake was triggering on an instantaneous reading. A smoothed average
+would fix it properly. But every smoothing integration in my Home Assistant build is
 config-flow only, with no YAML, and I keep these automations in the repo as
 YAML. A dwell longer than the duty cycle gets the same result without adding an
 integration. I'd still rather have the average.
-
-The inverter told me "Saved." for a write it threw away. I believe the battery
-power reading now, not the log line.
 
 <Callout type="info" title="Update, December 2026: enabled, but silent">
 
@@ -217,8 +203,7 @@ Second, from 12 September to 29 November Home Assistant has no inverter data at
 all. A trigger can't fire on a sensor that isn't reporting. The feed came back
 on 30 November, and I still don't know why it stopped.
 
-An automation that never fires because nothing happened and one that never
-fires because its input died show the same "last triggered" date. Only the
-history tells them apart.
+Both causes leave the same "last triggered" date. Only the recorder history
+told them apart.
 
 </Callout>

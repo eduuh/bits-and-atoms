@@ -20,12 +20,12 @@ series:
   order: 17
 ---
 
-I wanted Claude to be able to look at my house. Not control it. Look at it.
+I wanted Claude to be able to look at my house, read-only.
 Battery level, whether the grid is up, whether the shutdown guard is alive.
 Home Assistant ships an integration for exactly this: the **Model Context
-Protocol Server**. Turn it on, point a client at it, done.
+Protocol Server**. I turned it on and pointed Claude at it.
 
-It would have worked. And it would have shown the model a shopping list.
+It worked, and the model could see a shopping list.
 
 ## MCP sees what Assist sees
 
@@ -34,7 +34,8 @@ can only see entities that are **exposed to Assist**, the same list the built-in
 voice assistant uses. That's a sensible default. It's also easy to miss,
 because nothing in the setup flow makes you look at that list.
 
-On my install, it held five entities. A shopping list and three temperatures.
+On my install, it held five entities, among them a shopping list and three
+temperatures.
 
 None of the battery, solar, grid or network data. Everything I'd wired up in
 [the solar inverter post](/blog/home-assistant-solar-inverter) was invisible to
@@ -42,8 +43,8 @@ it.
 
 <Callout type="gotcha" title="Success, and nothing to see">
 
-The integration installs cleanly. The client connects. Tool calls come back
-without errors. Every signal says it's working.
+The integration installs and connects, and tool calls come back without
+errors. Every signal says it's working.
 
 Then you ask the model how the battery is doing and it has no idea there's a
 battery. Nothing failed, so nothing tells you. It's the same shape as
@@ -52,18 +53,9 @@ nothing.
 
 </Callout>
 
-So the real work wasn't enabling MCP. It was deciding what the model gets to
-see.
-
 ## The nineteen
 
 I went through it by hand and exposed nineteen entities, in three groups.
-
-**What the house is doing.** Nine entities. Battery state of charge, runtime
-remaining, usable energy, grid status, grid voltage, load power, PV power,
-battery power, and the `input_boolean.grid_outage` flag. That's enough to answer
-the questions I actually ask: am I on battery, how long have I got, is the sun
-doing anything.
 
 | Group | Count | Examples |
 |---|---|---|
@@ -71,18 +63,20 @@ doing anything.
 | The shutdown guard | 4 | `sensor.power_guard_status`, `binary_sensor.power_guard_armed` |
 | Network | 6 | `binary_sensor.home_network_wan_up`, `sensor.home_network_dns_block_rate` |
 
-**Whether the shutdown guard is alive, and what it thinks.** Four entities:
-status, confirmation count, armed, on-battery. These are the heartbeat entities
-the guard publishes over MQTT discovery. I wanted the model to be able to tell
-me the guard is running, not just that the battery is fine. Those are different
-questions.
+The house group is battery state of charge, runtime remaining, usable energy,
+grid status, grid voltage, load power, PV power, battery power, and the
+`input_boolean.grid_outage` flag. That's enough to answer the questions I
+actually ask: am I on battery, how long have I got, is the sun doing anything.
 
-**Network.** Six entities. WAN up, VPN up, WAN latency, VPN latency, data used
-today, and the DNS block rate.
+The guard group is status, confirmation count, armed and on-battery, the
+heartbeat entities the guard publishes over MQTT discovery. I wanted the model
+to be able to tell me the guard is running. Whether the battery is fine is a
+separate question.
+
+The network group is WAN up, VPN up, WAN latency, VPN latency, data used today,
+and the DNS block rate.
 
 ## What I left out, and why
-
-The interesting decisions were the ones I said no to.
 
 ### The inverter controls
 
@@ -97,15 +91,13 @@ those selects failed.
 Exposing them would have handed a language model controls that look real and do
 nothing. That's worse than not having them at all. Two days later I did turn
 writes on, to [let the grid carry heavy loads](/blog/inverter-grid-assist), and
-that made the case for keeping them hidden stronger, not weaker. They are still
+that made the case for keeping them hidden stronger. They are still
 not on the list.
 
 <Callout type="warning" title="If this ever changes">
 
 If I ever want the model to touch the inverter, it gets one select at a time,
 exposed on purpose, knowing that a bad write reaches a lithium battery bank.
-
-Not before. And not as a side effect of exposing something else.
 
 </Callout>
 
@@ -118,8 +110,7 @@ was controllable over MCP before I touched anything. I kept it. That's
 intentional, and it matches the load-shedding automation, which already switches
 the TV off when the battery runs low during an outage.
 
-But I wrote it down. It's the one exposed entity with a hand on a switch, and I
-want to see it every time I read the list.
+But I wrote it down. It's the one exposed entity that can switch something.
 
 ## Why the list lives in git
 
@@ -127,9 +118,8 @@ The exposure settings live in `.storage/homeassistant.exposed_entities`, inside
 the Home Assistant VM. That's HA state. Nothing captures it except HA's own
 backup.
 
-That bothered me. What a language model can see in my house is a decision, and
-decisions belong in a diff. So the list is written out in the homelab repo as
-`network/homeassistant/exposed-entities.md`: what's exposed, grouped by purpose,
+That bothered me. I wanted the list in a diff. So I wrote it out in the homelab
+repo as `network/homeassistant/exposed-entities.md`: what's exposed, grouped by purpose,
 and what's deliberately not exposed, with the reason.
 
 Two details made it into that file because they'll matter when I restore.
@@ -152,34 +142,33 @@ The token is never in the file. The config references `${HA_MCP_TOKEN}` from the
 environment, and I create the token itself on the Home Assistant profile page
 under long-lived access tokens.
 
-The token is the part I take seriously. Two facts about Home Assistant's
-long-lived tokens:
+Two facts about Home Assistant's long-lived tokens:
 
 ```
 valid for    ten years
 grants       full API access
 ```
 
-Full API access. Not the narrow view MCP exposes. The nineteen-entity list
+The nineteen-entity list
 limits what the MCP server shows. It does nothing to limit what someone holding
 that token can do through the regular API. So I treat it like a password for the
 house. If it ever ends up somewhere it shouldn't, I revoke it on the same page
 and issue a new one. Nothing else depends on it, so that's instant.
 
-## The honest limit
+## The file can drift
 
 The markdown file is a record, not enforcement. The actual list lives in Home
 Assistant. If the list changes in the UI, git keeps telling me the old story,
-and nothing will flag it. The `network/` folder is a backup, not GitOps, and
-this file is the same.
+and nothing will flag it. The `network/` folder is a backup, and this file is
+too.
 
-The real fix is boring. Check the live list against the file on a schedule,
-not on faith. I haven't built that check yet.
+The fix is boring: check the live list against the file on a schedule. I
+haven't built that check yet.
 
 <Callout type="warning" title="Update, December 2026: it drifted">
 
 That turned out not to be hypothetical. When I opened the Expose page in
-December, it held eleven entities, not nineteen:
+December, it held eleven entities:
 
 ![Home Assistant's Expose page in December 2026, showing eleven entities: the smart sockets, the TV, two inverter temperatures, the shopping list and the Solar Assistant CPU temperature](/images/ha-exposed-entities-2026-12.png)
 

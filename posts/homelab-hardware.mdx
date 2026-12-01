@@ -33,7 +33,7 @@ This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
-The N100 handled firewall duties and, back when that VM existed, the Kubernetes API server with headroom to spare.
+The N100 handled firewall duties and the Kubernetes API server with headroom to spare. The API server VM is gone now.
 
 ## The cluster node: AMD mini PC
 
@@ -71,7 +71,7 @@ The extra RAM was useful for Longhorn caching and storage operations.
 
 ## Why mini PCs?
 
-**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three small boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And a few mini PCs are a fraction of enterprise hardware for the same aggregate compute.
+**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And mini PCs cost a fraction of enterprise hardware for the same aggregate compute.
 
 ## Network topology
 
@@ -80,8 +80,8 @@ on a flat network, an unmanaged switch, and no segmentation at all. With the clu
 down to one node back then, the network turned into the interesting part of the lab.
 
 The Glovary's four NICs are what make this work on one box. Proxmox passes one
-through to OPNsense for WAN, one carries the LAN and the IoT VLAN, and one is the OFFICE
-segment's own port.
+through to OPNsense for WAN. One carries TRUSTED and the IOT VLAN. One is
+OFFICE's own port.
 
 ```
 Internet
@@ -108,7 +108,7 @@ Three segments:
 | IOT | `10.30.0.0/24` | Anything I do not trust |
 | OFFICE | `10.20.0.0/24` | The office, isolated from the other two |
 
-IOT is a black box on purpose. Devices get internet and DNS from the two Pi-holes,
+IOT is a black box on purpose. Devices get internet, plus DNS from the two Pi-holes,
 and nothing else: no route to the rest of TRUSTED and no access to the firewall's
 management interfaces. The hEX's IoT ports only accept untagged frames, so a device
 can't tag its way onto another VLAN.
@@ -147,7 +147,7 @@ and a fraction of what a rack server would pull.
 |-----------|-----------|
 | Glovary mini PC (firewall + Proxmox host) | 42,000 |
 | AMD mini PC (control plane) | 40,000 |
-| ACEMAGIC mini PC (worker, since died) | 25,000 |
+| ACEMAGIC mini PC (worker, now dead) | 25,000 |
 | 2x Samsung 980 NVMe (1 TB each) | 26,000 |
 | 5-port 2.5GbE unmanaged switch | 6,500 |
 | 40Gbps patch ethernet cables | 2,210 |
@@ -185,7 +185,7 @@ not a roadmap.
 
 ## Future expansion
 
-**More disk before more boxes.** I have two 4TB 2.5" SSDs in a drawer. Adding disk to the machines I already own comes before buying more hardware.
+**More disk before more boxes.** I have two 4TB 2.5" SSDs in a drawer.
 
 The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the NVMe drives cover what I need.
 

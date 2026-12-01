@@ -107,7 +107,7 @@ When a pod writes to a Longhorn volume:
 3. Writes are replicated synchronously to replica processes on other nodes
 4. Each replica is a full, independent copy of the volume data
 
-My default is 2 replicas. Replica anti-affinity is strict, so each copy must sit on a different node, and with two nodes two is the most that can ever be healthy. You can set the count per StorageClass or override it per volume in the UI.
+My default is 2 replicas. Replica anti-affinity is strict, so each copy must sit on a different node. With two nodes, two is the most that can ever be healthy. You can set the count per StorageClass or override it per volume in the UI.
 
 If a node goes down, volumes with surviving replicas stay healthy and keep serving. Volumes where the *only* replica was on the dead node become **faulted**. Detached, inaccessible, waiting for that node to come back.
 
@@ -139,7 +139,7 @@ Once the node came back online, Longhorn recovered automatically:
 2. Missing replicas rebuilt in the background
 3. Stuck pods came up once volumes were available again
 
-The data was intact that time. Nothing lost, because the node came back. The next time it didn't come back, replication wasn't enough. More on that under backups.
+The data was intact that time. Nothing lost, because the node came back. The next time, it didn't, and replication wasn't enough. More on that under backups.
 
 ## Lessons from the outage
 
@@ -204,7 +204,7 @@ nfs://10.10.0.2:/srv/longhorn-backup
 
 A daily check on Proxmox (`nethealth`) looks at how fresh the backups are and pushes any failure to my phone through ntfy.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, so the replicas on the other node never finished and never became healthy. Replication couldn't save those volumes; the nightly backups did.
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, so the replicas on the other node never became healthy. The nightly backups brought those volumes back.
 
 ## What works well
 
@@ -216,7 +216,7 @@ Scaling is zero-config: add a new node, configure its Longhorn `Node` resource, 
 
 **Config drift is silent.** If your Longhorn node object gets out of sync with your GitOps manifest (auto-discovered disks are the usual culprit), Flux will overwrite the live state on the next sync. Keep manifests current.
 
-Rebuild I/O is real. When a node rejoins after a long absence, Longhorn rebuilds all missing replicas at once. NVMe copes; anything slower would struggle.
+Rebuild I/O is real. When a node rejoins after a long absence, Longhorn rebuilds all missing replicas at once. NVMe copes. Spinning disks would saturate.
 
 Storage overhead is real too. Longhorn uses disk space for metadata and snapshot data beyond what your volumes actually contain. Budget for it on smaller disks.
 
@@ -224,8 +224,8 @@ Storage overhead is real too. Longhorn uses disk space for metadata and snapshot
 
 My rule for the homelab: **data-recovery over reliability**. Services can go down. That's fine. What matters is that the data underneath survives.
 
-Longhorn fits that, with one caveat I learned the hard way. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it, and only the off-node NFS backups brought those volumes back.
+Longhorn fits that, with one catch. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it. Only the NFS backups brought those volumes back.
 
-It's not enterprise storage. For a homelab on two machines, replicas for uptime plus nightly backups for the bad day has been enough.
+It's not enterprise storage. For a homelab on two machines, replicas plus nightly backups have been enough.
 
 <GitHubRepo repo="eduuh/homelab" description="My homelab GitOps repo. Longhorn config lives in cluster/storage/" />

@@ -62,9 +62,9 @@ pass    to anywhere                — the internet
 ```
 
 DHCP hands IoT devices the two Pi-holes as their resolvers, so those two DNS
-passes are the only way into TRUSTED. The rules block everything else private, and
-what is left is the internet, which is the only thing an IoT device is supposed to
-reach.
+passes are the only way into TRUSTED. The rules block every other private range.
+What is left is the internet, which is the only thing an IoT device is supposed
+to reach.
 
 ## The two that look redundant
 
@@ -88,7 +88,7 @@ firewall answers on.
 This one blocks traffic from the IoT segment to the IoT segment: device to
 device, inside the same broadcast domain. A camera cannot reach a smart plug.
 
-It is a backstop, not the real enforcement. Two devices on the same subnet talk
+It is a backstop. Two devices on the same subnet talk
 by switching frames, and those frames never reach the firewall at all. Stopping
 them takes port isolation on the switch. This rule only catches traffic that
 does get routed.
@@ -187,8 +187,8 @@ Then the trap that this firewall has now caught me with four times:
 
 The key was saved and SSH still refused me. On OPNsense, **saved is not
 applied**. OPNsense writes configuration to `config.xml` immediately, but each
-service renders the files it actually reads in a separate step. I have hit this with WireGuard, with
-Tailscale, with the captive portal's templates, and now with users. For SSH keys,
+service writes its own files from it in a separate step. I have hit this with
+WireGuard, with Tailscale, with the captive portal's templates, and now with users. For SSH keys,
 the user API never writes `/root/.ssh/authorized_keys` at all. Saving the key
 through the Edit User dialog in the web UI does.
 

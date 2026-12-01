@@ -30,8 +30,8 @@ with Home Assistant. With one phone, that's fine. The moment a second person
 signs in, they get the 3am alert too. They also get the daily solar summary and
 every 50% battery notice.
 
-This post is about fixing that, and about two other ways my alerts were quietly
-going nowhere. The battery tiers and the shedding they drive are in
+Fixing that, and two other ways my alerts were going nowhere, is what this
+post covers. The battery tiers and the shedding they drive are in
 [the solar inverter post](/blog/home-assistant-solar-inverter). I won't repeat
 them here.
 
@@ -64,13 +64,11 @@ routing change was one variable in one file:
 
 Critical keeps the fan-out. Warning and info go to one device.
 
-The direction matters more than the code. I could have written it the other way
+I could have written it the other way
 round: list the phones that get critical, send everything else to all of them.
 That breaks the first time someone adds a phone. With the fan-out on critical, a
 phone registered later is in "wake everybody" automatically, and out of the
 routine traffic automatically. Nobody edits this file to add a household member.
-**Adding a person should never be the reason someone gets woken at 3am about
-nothing.**
 
 | Severity | Goes to | How hard it interrupts |
 |---|---|---|
@@ -78,7 +76,7 @@ nothing.**
 | `warning` | my phone | normal push |
 | `info` | my phone | silent |
 
-The commit records one end-to-end test: a real info-level alert, rendered and
+I tested it end to end once: a real info-level alert, rendered and
 routed to the one device.
 
 ## A phone that stops talking
@@ -126,9 +124,9 @@ had 100 m accuracy. The fixes that came after a `request_location_update` were
 3 to 36 m. The zone lives in Home Assistant's
 core config, not in my repo, so the backup doesn't capture it.
 
-This is why the presence shedding in the solar post carries three guards. A
-phone that isn't reporting can't vote, and fifteen minutes of absence is
-required before anything switches off.
+This is why the presence shedding in the solar post has three guards. Two of
+them: a phone that isn't reporting can't vote, and the house waits for fifteen
+minutes of absence before anything switches off.
 
 ## How the cluster reaches a phone
 
@@ -136,7 +134,7 @@ Fifteen alerts were firing in Alertmanager and none could be delivered. All
 four Discord receivers still had `REPLACE_ME` as their webhook URL. That
 included `AlertmanagerFailedToSendAlerts`, the alert whose only job is to say
 delivery is broken. It routed into the same broken receiver. The default
-receiver had no configs at all, so anything unmatched was dropped.
+receiver had no configs at all, so Alertmanager dropped anything unmatched.
 
 I pointed Alertmanager at a Home Assistant webhook that calls `power_notify`.
 It was the one path I already knew reached my phone, and it had severity
@@ -168,19 +166,19 @@ The phone watchdog has been sitting in git since August.
 
 <Callout type="info" title="Update, December 2026">
 
-**Two phones.** Home Assistant now has two `mobile_app` registrations, so the
+Home Assistant now has two `mobile_app` registrations, so the
 critical fan-out has something to fan out to.
 
-**The watchdog is running.** My 30 November device backup didn't list it, and
+The phone watchdog is running. My 30 November device backup didn't list it, and
 for a day I believed it was a file nobody loaded. Home Assistant says otherwise:
 enabled, and it had fired 18 minutes before I looked.
 
-**`nethealth` pushes now.** It's a daily check on Proxmox that tests every
+`nethealth` is a daily check on Proxmox that tests every
 device, resolver and backup. Its failures used to sit in JSON files nobody read.
-Since 30 November it pushes any failing check to an ntfy.sh topic, outside the
-cluster, because alerting that lives in the cluster dies with the cluster.
+Since 30 November it pushes any failing check to an ntfy.sh topic, which lives
+outside the cluster.
 
-**A dead-man switch, finally.** Since 1 December critical alerts also go to
+Since 1 December critical alerts also go to
 Telegram through an n8n workflow, and `Watchdog` goes to n8n every five
 minutes. Fifteen minutes with no heartbeat and Telegram says alerting is down.
 

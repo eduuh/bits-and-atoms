@@ -59,7 +59,7 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 
 1. All manifests live in a Git repository
 2. Flux watches the repo and automatically applies changes
-3. Secrets live in [1Password](https://1password.com/). The repo only declares an `ExternalSecret`, and [External Secrets](https://external-secrets.io/) with 1Password Connect pulls the value into the cluster. [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age) encrypts the few things that can't come from there: the Connect bootstrap credentials and the Talos and network configs
+3. Secrets live in [1Password](https://1password.com/). The repo only declares an `ExternalSecret`, and [External Secrets](https://external-secrets.io/) with 1Password Connect pulls the value into the cluster. [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age) encrypts what can't come from 1Password: the Connect bootstrap credentials and the Talos and network configs
 
 <GitHubRepo repo="eduuh/homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
 
@@ -113,9 +113,9 @@ Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and every volume is back to two healthy replicas. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and the volumes are back to two healthy replicas. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the copies on the AMD box were healthy, and the volumes came back from those backups.
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
 
 ## What I self-host
 
@@ -233,7 +233,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
 
-I'd planned to swap an old Dell laptop with an 8th-gen Intel Core i7 in for the ACEMAGIC. The ACEMAGIC died before I got to it, and the Dell went in as the second node.
+I'd planned to swap the ACEMAGIC for an old Dell laptop with an 8th-gen Intel Core i7. The ACEMAGIC died before I got to it, and the Dell went in as the second node.
 
 ![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
 

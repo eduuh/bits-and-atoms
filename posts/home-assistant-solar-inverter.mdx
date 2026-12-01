@@ -206,9 +206,9 @@ house loses power.
 ## Where it sits on the network
 
 The inverter Pi and Home Assistant both live on the trusted VLAN. Neither is on
-the IoT segment, which is where I put hardware I have no reason to trust. IoT
-can reach nothing on the trusted side except DNS on the two Pi-holes, and one of
-those is this Pi.
+the IoT segment, which is where I put hardware I have no reason to trust. The IoT
+segment can reach nothing on the trusted VLAN except DNS on the two Pi-holes,
+and this Pi is one of them.
 
 That is a deliberate exception rather than an oversight. The Pi is a machine I
 administer, running software I chose, and Home Assistant needs to reach it on a

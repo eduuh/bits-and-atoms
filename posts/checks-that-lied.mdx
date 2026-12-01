@@ -23,9 +23,8 @@ to reach anything. A firewall rule set to enforce it. Then I wrote a script to
 prove the segmentation held, ran it, and got a wall of green ticks.
 
 The ticks were meaningless. Two versions of the test lied before I had one I'd
-actually trust, and only the honest one could find the real hole in the
-firewall. Each lie was a check that looked like it was measuring something and
-wasn't.
+actually trust. Only the third found the real hole in the firewall. Each of the
+first two was a check that looked like it was measuring something and wasn't.
 
 This post is about those three bugs, because the segmentation itself is the
 boring part. Anyone can write a block rule. The hard part is knowing whether it
@@ -33,8 +32,9 @@ works.
 
 ## The setup, briefly
 
-One OPNsense firewall. When I wrote these tests it had three segments (an
-OFFICE segment, `10.20.0.0/24`, came a few days later):
+One OPNsense firewall. When I wrote these tests it had three segments. OFFICE,
+`10.20.0.0/24`, came a few days later.
+
 
 ```
 TRUSTED  10.10.0.0/24   laptops, phones, hypervisor, DNS
@@ -55,9 +55,8 @@ None of them were real. Proxmox is dual-homed: it has a leg in both networks.
 When it sent those packets it used its *own* TRUSTED interface, because that was
 the shortest path to the destination. The packets never went near the firewall.
 No rule had a chance to block them, so "leaked" meant nothing more than "the
-test was nonsense". The firewall was right and the test was wrong. Had the
-routing gone the other way, the same mistake would have shown everything as
-blocked just as confidently.
+test was nonsense". If the routing had gone the other way, the same mistake
+would have shown everything blocked, just as confidently.
 
 The fix was to stop faking it. Build a VLAN sub-interface, put it in its own
 network namespace, and make it get a real DHCP lease on the segment under test:
@@ -230,8 +229,9 @@ every major provider, and the rule set blocks them by address.
 
 Two things in this section have changed since. IoT devices now get DNS from the
 Pi-holes, with a pass rule for each, so the Pi-hole line no longer reads
-`blocked`. I retired the RouterOS 6 switch shown here, an RB2011. A MikroTik hEX does
-the same job now, and the layer 2 checks audit its ports instead.
+`blocked`. I also retired the RB2011, the RouterOS 6 switch shown here. A
+MikroTik hEX does the same job now, and the layer 2 checks audit its ports
+instead.
 
 </Callout>
 
