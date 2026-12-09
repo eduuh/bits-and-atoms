@@ -2,6 +2,7 @@
 title: Teaching tmux What "Done" Means
 slug: teaching-tmux-what-done-means
 publishedAt: '2026-06-21'
+updatedAt: '2026-12-09'
 summary: >-
   I run builds, tests, and AI agents across a dozen worktrees at once. tmux could
   show me all of them. It just couldn't tell me which ones finished. So I taught it.
@@ -28,7 +29,7 @@ series:
   title: The Workflow
   order: 2
 repos:
-  workspan: 3e359f2
+  workspan: dc56487
 ---
 
 I usually have a dozen things running at once. A release build in one worktree. A test suite in another. Two or three Claude Code agents chewing through separate branches. A long `terraform plan`. They're all in tmux, each in its own window, exactly where I left them.
@@ -39,13 +40,13 @@ tmux already had the answer. I just hadn't asked it the right question.
 
 ## The shape of the thing
 
-This builds on a setup I've [written about before](/blog/git-bare-repo-worktree-workflow): bare repos and worktrees, with a small CLI toolchain (`wt`, `bn`, `tat`) around them. The one rule that matters here:
+This builds on a setup I've [written about before](/blog/git-bare-repo-worktree-workflow): bare repos and worktrees, with one CLI, `workspan`, around them (`wt` and `tat` are its worktree manager and picker). The one rule that matters here:
 
-**Sessions are projects. Windows are worktrees.** One window per branch, per unit of work. My branch-notes tool, `bn`, decorates each window in the status line. A red `!` if there's a blocker, a dim count of open todos.
+**Sessions are projects. Windows are worktrees.** One window per branch, per unit of work. The status line badges each window with what needs me: an agent that's blocked, waiting on a decision, failed or done.
 
 <Terminal lines={[
   { prompt: true, text: "tmux ls" },
-  "bn: 4 windows (attached)",
+  "workspan: 4 windows (attached)",
   "tracker: 3 windows",
   "kube-homelab: 2 windows",
   "planning: 1 windows",
@@ -68,10 +69,10 @@ bind m if -F '#{monitor-silence}' \
   'setw monitor-silence 12 ; display "watching — quiet 12s = done"'
 
 # when a watched window goes quiet, badge it and stop watching
-set-hook -g alert-silence 'run-shell "tmux-done-badge.sh #{hook_window}"'
+set-hook -g alert-silence 'run-shell "workspan tmux-done-badge #{hook_window}"'
 ```
 
-The script sets a per-window option, `@bn_done`, which the status line already knows how to render. Same machinery as the blocker and todo badges:
+The script sets a per-window option, `@bn_done`, which the status line already knows how to render. Same machinery as the agent badges:
 
 ```tmux
 setw -g window-status-format \
@@ -89,27 +90,29 @@ Now I kick off a build, hit <Kbd>prefix</Kbd> <Kbd>m</Kbd>, and go do something 
 
 Once "quiet = done" worked for builds, it worked for AI agents for free. An agent finishing its turn is the purest version of going quiet. It prints, it thinks, it prints, and then it stops and waits for you. That stop is the signal.
 
-So I gave it a key. <Kbd>prefix</Kbd> <Kbd>A</Kbd> spawns a Claude Code agent in a new window rooted at the current worktree, names it after the branch, and turns the completion-watch on automatically:
+So I gave it a key. <Kbd>prefix</Kbd> <Kbd>G</Kbd> spawns a Claude Code agent in a new window rooted at the current worktree and names it after the branch. <Kbd>prefix</Kbd> <Kbd>A</Kbd> does the same with Copilot.
 
-```bash
-win=$(tmux new-window -P -F '#{window_id}' -c "$pane_path" -n "⛏ $branch" "$claude_bin")
-tmux set-window-option -t "$win" monitor-silence 12
+```tmux
+bind G new-window -c "#{pane_current_path}" -n "⛏ #{@bn_branch}" \
+  "workspan agent launch claude; exec $SHELL" \; set -w @bn_agent ""
 ```
+
+Silence turned out to be the rough version for agents. Claude Code has hooks, so the agent now reports its own state into `@bn_agent`: blocked, needs a decision, failed, waiting, done. The tab badges that directly, and the silence watch stays as the fallback for jobs that can't report.
 
 I fire off three of them across three branches and walk away. The status bar tells me which one finished first. No polling, no "is it done yet". The window with the ✓ is the one that needs me.
 
 ## A cockpit, not a window manager
 
-The last piece is a roll-up. <Kbd>prefix</Kbd> <Kbd>S</Kbd> opens a popup that scans *every* session and shows what's in flight, what's still working and what's done, over the top of my cross-branch `bn` summary:
+The last piece is a roll-up. <Kbd>prefix</Kbd> <Kbd>S</Kbd> opens a popup that scans *every* session and shows what's in flight, what's still working and what's done, above my cross-branch workspan summary:
 
 <Terminal lines={[
   "In-flight windows",
-  "  … working  bn:3   ⛏ feat-mcp-server   (quiet 12s = done)",
-  "  ✓ done      bn:4   ⛏ fix-status-line",
+  "  … working  workspan:3   ⛏ feat-mcp-server   (quiet 12s = done)",
+  "  ✓ done      workspan:4   ⛏ fix-status-line",
   "  … working  tracker:2  release-build",
   "",
-  "bn summary",
-  "  bn/feat-mcp-server   [ ] wire up the resolver",
+  "workspan summary",
+  "  workspan/feat-mcp-server   [ ] wire up the resolver",
   "  tracker/release      [ ] cut the changelog",
 ]} />
 
@@ -117,7 +120,7 @@ That popup is the whole idea in one view. tmux stops being a thing I tab through
 
 ## The honest caveat
 
-Silence is a heuristic, not a fact. An idle shell is also silent. A build that pauses for ninety seconds on one slow step looks "done" for those ninety seconds if you set the threshold too low. This is exactly why completion-watching is **opt-in per window**. I never turn `monitor-silence` on globally, because then every idle pane would scream "done" at me. You arm the windows that are actually running a job. The agent spawner arms itself.
+Silence is a heuristic, not a fact. An idle shell is also silent. A build that pauses for ninety seconds on one slow step looks "done" for those ninety seconds if you set the threshold too low. This is exactly why completion-watching is **opt-in per window**. I never turn `monitor-silence` on globally, because then every idle pane would scream "done" at me. You arm the windows that are actually running a job. Agents don't need it: they report their own state.
 
 It's a heuristic that happens to fit how the work behaves: the things I want to be notified about are precisely the things that print while busy and stop when finished. Builds, tests, agents. For anything that doesn't fit that shape, the badge would lie. So I don't watch those.
 
