@@ -2,7 +2,7 @@
 title: The Git Bare Repo + Worktree Workflow I Use for Everything
 slug: git-bare-repo-worktree-workflow
 publishedAt: '2026-03-06'
-updatedAt: '2026-12-09'
+updatedAt: '2026-12-12'
 summary: >-
   How I replaced git clone with bare repos and worktrees, and built a CLI around it for tasks, tmux sessions, and zero-friction context switching.
 image: /images/git-bare-repo-worktree-workflow/cover.webp
@@ -21,8 +21,8 @@ keyTakeaways:
   - One CLI (workspan, with wt and tat) turns this from a git trick into a full workflow
   - Tasks hold the context, so coming back to a worktree after a week costs nothing
 repos:
-  workspan: dc56487
   dotfiles: 18a4b89
+  workspan: d77a7a8
 ---
 
 I've been using git worktrees with bare repos as my primary workflow for over a year now. Not as an experiment. As the way I work on everything. Personal projects, dotfiles, this blog. Every repo.
@@ -102,7 +102,7 @@ wt cleanup                               # PR merged? remove worktree, branch an
 
 The directory convention is predictable: `wt add my-feature` always creates `~/projects/worktree/<repo>/my-feature`. No guessing where things are.
 
-Some repos don't benefit from this. My dotfiles and neovim config stay as regular clones. `wt` knows about these exceptions and clones them normally.
+Some repos don't benefit from this. List their names in `BN_REGULAR_CLONE_REPOS` and `wt clone` clones them normally. The list is empty by default.
 
 ## `tat`: one picker for every worktree
 
