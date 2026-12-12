@@ -2,7 +2,7 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-12'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them now.
@@ -15,7 +15,7 @@ series:
   title: Home Lab
   order: 1
 repos:
-  homelab: 365da2e
+  homelab: a868ec0
 ---
 
 Before diving into software and services, let's talk hardware. My homelab started on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
@@ -31,11 +31,13 @@ This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a
 **Specs:**
 - CPU: Intel N100 (4 cores)
 - RAM: 8 GB
-- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for the Longhorn backups)
+- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for the Longhorn backups), plus a 2 TB SATA HDD for bulk files
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
 The N100 handled firewall duties and the Kubernetes API server with headroom to spare. The API server VM is gone now.
+
+The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox exports it over NFS to the cluster. It's one disk with no replica and no backup, so it only gets files I can download again.
 
 ## The cluster node: AMD mini PC
 
@@ -108,7 +110,9 @@ Three segments:
 |---|---|---|
 | TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, both Pi-holes, the cluster |
 | IOT | `10.30.0.0/24` | Anything I do not trust |
-| OFFICE | `10.20.0.0/24` | The office, isolated from the other two |
+| OFFICE | `10.20.0.0/24` | The office |
+
+OFFICE started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE now reach each other. OFFICE still can't reach IOT or the firewall itself, and its DNS still goes only to the two Pi-holes.
 
 IOT is a black box on purpose. Devices get internet, plus DNS from the two Pi-holes,
 and nothing else: no route to the rest of TRUSTED and no access to the firewall's
@@ -187,7 +191,7 @@ not a roadmap.
 
 ## Future expansion
 
-**More disk before more boxes.** I have two 4TB 2.5" SSDs in a drawer.
+**More disk before more boxes.** The 2 TB HDD in the Glovary was the first step. I also have two 4TB 2.5" SSDs in a drawer.
 
 The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the NVMe drives cover what I need.
 

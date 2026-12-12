@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-12'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: 365da2e
+  homelab: a868ec0
 ---
 
 A homelab isn't just servers in a closet. It's a playground for learning, a quiet production environment for the stuff I actually use, and a way to keep my own data on my own machines. Here's the full tour.
@@ -69,7 +69,7 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 cluster/
 ├── apps/           # Application deployments
 ├── networking/     # Ingress, load balancing
-├── storage/        # Longhorn configuration
+├── storage/        # Longhorn and NFS bulk storage
 ├── cert-manager/   # TLS certificates
 ├── external-secrets/ # 1Password Connect + External Secrets
 ├── security/       # Network policies, security alerts
@@ -119,6 +119,8 @@ For a while I had one node, so there was nowhere for the second replica to go. E
 
 I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
 
+Longhorn isn't the only StorageClass any more. `nfs-bulk` puts volumes on a 2 TB HDD in the Proxmox box, over NFS. It's one disk, unreplicated, and the Longhorn backups don't cover it. It's for files I can download again, never for databases. No app uses it yet.
+
 ## What I self-host
 
 ### Media stack
@@ -151,6 +153,7 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
 | [n8n](https://n8n.io/) | Workflow automation |
+| [OpenSEO](https://github.com/every-app/open-seo) | Self-hosted SEO tool, using the DataForSEO API |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
 | [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
 | [ntfy](https://ntfy.sh/) | Push notifications to my phone |
@@ -171,7 +174,7 @@ Glance ties everything together:
 
 ![Glance dashboard in December 2026, every application and media service reporting OK](/images/glance-home-2026-12.jpg)
 
-Service health, response times, grouped into Applications, Media, and Platform, with bookmarks for the boxes outside the cluster. It's the first thing I check when something feels off.
+Service health and response times, grouped into Applications, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and both Pi-holes. It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -204,6 +207,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
 | n8n | n8n.eduuh.com | Automation |
+| OpenSEO | seo.eduuh.com | SEO research |
 | Memos | memos.eduuh.com | Notes |
 | Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
 | ntfy | ntfy.eduuh.com | Notifications |
@@ -239,7 +243,7 @@ I'd planned to swap the ACEMAGIC for an old Dell laptop with an 8th-gen Intel Co
 
 ![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
 
-Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
+The 2 TB HDD behind `nfs-bulk` is a first step, but the media library is still on Longhorn. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
 ## What's next
 
