@@ -1,0 +1,210 @@
+---
+title: A 2TB hard drive for the cluster, through the firewall box
+slug: proxmox-2tb-nfs-for-kubernetes
+publishedAt: '2026-12-12'
+summary: >-
+  I plugged a 2TB drive into the Proxmox box that runs my firewall and wanted
+  Kubernetes to use it. The disk still held an old TrueNAS pool, the first pod
+  couldn't write, and my laptop turned out to be invisible to the NFS server.
+tags:
+  - Kubernetes
+  - Storage
+  - Self-Hosted
+published: false
+status: draft
+series:
+  title: Home Lab
+  order: 20
+repos:
+  homelab: a868ec0
+---
+
+I plugged a 2TB hard drive into the Proxmox box. That box runs OPNsense, a
+Pi-hole and Home Assistant, and it holds the Longhorn backups on a second NVMe.
+I wanted the cluster to use the new disk for media.
+
+The catch is that Proxmox isn't a Kubernetes node. My cluster is two machines:
+`amd-w-minipc` and a Dell laptop standing in for a dead mini PC. Longhorn only
+puts replicas on disks that belong to nodes, so Longhorn was out from the start.
+
+## NFS, not a third node
+
+There were two ways to do it. Run a Talos VM on Proxmox, pass the disk through,
+and make it a third Longhorn node. Or export the disk over NFS and let the
+cluster mount it.
+
+I went with NFS, and it wasn't close. The Proxmox box is an N100 with 8GB of RAM,
+and when I checked, 1.6GB of that was available. A Talos VM would eat most of it.
+It would also put cluster storage and a kubelet on the machine that routes my
+whole network. Proxmox already serves NFS for the Longhorn backups, so the
+cluster side was one Helm chart: `csi-driver-nfs`.
+
+## The disk wasn't empty
+
+Before formatting anything I looked at what was on it.
+
+<Terminal
+  lines={[
+    '$ lsblk -o NAME,SIZE,MODEL,TRAN,FSTYPE,LABEL',
+    'sda      1.8T ST2000DM008-2FR102  sata',
+    '└─sda1   1.8T                          zfs_member  hddstorage',
+  ]}
+/>
+
+A ZFS pool called `hddstorage`. `zdb -l` said it was last written by a host
+called `truenas`. SMART was clean: 13,185
+power-on hours, no reallocated or pending sectors.
+
+I could have imported the pool and kept ZFS for its checksums. But ZFS wants
+RAM for its cache, and RAM is the one thing this box doesn't have. So I wiped
+it and made ext4.
+
+```bash
+D=/dev/disk/by-id/ata-ST2000DM008-2FR102_WFL3CRMW
+zpool labelclear -f ${D}-part1
+wipefs -a ${D}-part1; wipefs -a $D
+sgdisk -n1:0:0 -t1:8300 -c1:k8s-bulk $D
+mkfs.ext4 -q -L k8s-bulk -m 0 ${D}-part1
+```
+
+I used the `by-id` path on purpose. On this box the NVMe names don't match my
+own notes, so I don't trust `/dev/nvme0n1` to mean the same
+disk twice. `partprobe` wasn't installed either. `partx -u /dev/sda` did the
+same job.
+
+## Two lines that stop a quiet disaster
+
+A disk that fails to mount is fine. A disk that fails to mount while something
+keeps writing to the empty directory underneath is not. The writes land on the
+Proxmox root filesystem and everything reports success.
+
+So the fstab line has `nofail`, and the export has `mountpoint=`:
+
+```
+UUID=23f4370c-... /srv/k8s-bulk ext4 defaults,noatime,nofail 0 2
+
+/srv/k8s-bulk 10.10.0.200(rw,sync,no_subtree_check,no_root_squash,mountpoint=/srv/k8s-bulk)
+/srv/k8s-bulk 10.10.0.201(rw,sync,no_subtree_check,no_root_squash,mountpoint=/srv/k8s-bulk)
+```
+
+`nofail` means a dead disk can't stop Proxmox from booting, and that box is my
+router. `mountpoint=` tells the NFS server to export the path only when a
+filesystem is mounted there. No disk, no export, and the pods fail loudly.
+
+## The cluster side
+
+The StorageClass makes one directory per PVC, named after the namespace and the
+claim, and keeps it when the PVC goes away.
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-bulk
+provisioner: nfs.csi.k8s.io
+reclaimPolicy: Retain
+parameters:
+  server: 10.10.0.2
+  share: /srv/k8s-bulk
+  subDir: ${pvc.metadata.namespace}-${pvc.metadata.name}
+  onDelete: retain
+  mountPermissions: "0777"
+```
+
+That last parameter wasn't in my first version. The test put it there.
+
+## What the test caught
+
+I applied the manifest by hand and ran a pod as uid 1000, the uid my media apps
+use. The PVC bound, the volume mounted, and then:
+
+```
+uid=1000 gid=0(root) groups=0(root)
+sh: can't create /data/smoke.txt: Permission denied
+```
+
+The driver creates each directory as root with mode 0755, and the pod runs as
+1000. `mountPermissions: "0777"` makes the driver chmod each new directory, so
+any uid can write without me touching every pod spec. StorageClass parameters are immutable, so I deleted the
+StorageClass and recreated it. The existing PV didn't care.
+
+The second failure was on the Helm side. The HelmRelease went red:
+
+```
+Helm install failed for release kube-system/kube-system-csi-driver-nfs with
+chart csi-driver-nfs@4.13.6: timeout waiting for:
+[DaemonSet/kube-system/csi-nfs-node status: 'InProgress']
+```
+
+Nothing was wrong with the driver. My Dell worker was `NotReady`, so its copy of
+the node DaemonSet sat in `Pending` forever and Helm's wait never finished.
+Flux doesn't retry a failed install by default, so it would have stayed red. I set
+`disableWait: true` for install and upgrade. One dead node shouldn't hold the
+release hostage.
+
+Then the real test. One pod wrote, a second pod read it back.
+
+| Step | Result |
+|------|--------|
+| Write 200MB as uid 1000 | 57.3 MB/s |
+| Read it back from another pod | 83.3 MB/s |
+| Files on Proxmox | `/dev/sda1`, owned by 1000 |
+
+That's a 7200rpm drive, and plenty for media.
+
+## My laptop doesn't exist
+
+Next I wanted the disk on my laptop too. The laptop sits on the office network,
+`10.20.0.0/24`. I added an export for its address, installed `nfs-utils`, and
+mounted:
+
+```
+mount.nfs: access denied by server while mounting 10.10.0.2:/srv/k8s-bulk
+```
+
+The answer was already on my screen. My SSH session to Proxmox came from
+`10.10.0.1`, not `10.20.0.100`. OPNsense NATs office traffic going to the LAN,
+so Proxmox sees every office device as the firewall. A per-host NFS export can
+never match my laptop.
+
+I could have exported to `10.10.0.1`, which means every office device. Or I
+could have changed the NAT rule and found out what else trusted `10.10.0.1`.
+I did neither and used sshfs. Proxmox already had my user, `edd`, with uid
+1000, the same uid as the apps. So files I copy in from the laptop are owned by
+the right user without any squashing.
+
+```bash
+sshfs edd@10.10.0.2:/srv/k8s-bulk ~/mnt/k8s-bulk \
+  -o IdentityFile=~/.ssh/proxmox-homelab.pub,IdentitiesOnly=yes,reconnect
+```
+
+It writes at about 32 MB/s. Slower than NFS, but it's encrypted and touched
+nothing on the firewall. A systemd user unit mounts it at login and retries
+every 60 seconds. That covers a locked 1Password and being away from home.
+
+## Locking myself out on the way
+
+Getting onto Proxmox at all took longer than any of this. The SSH key lives in
+1Password, in a vault called `homelab`. This laptop had no
+`~/.config/1Password/ssh/agent.toml`, so the agent only offered keys from the
+default vault. Proxmox said `Permission denied (publickey,password)`.
+
+So I tried the root password. Three times, all wrong. After that every
+connection died before the handshake:
+
+```
+kex_exchange_identification: Connection closed by remote host
+```
+
+That's OpenSSH 10 on Debian 13. It has `PerSourcePenalties` on by default, and
+`sshd -T` shows it penalises failed auth with a cap of 600 seconds. My own
+mistakes put my laptop in the penalty box. I added the `homelab` vault to
+`agent.toml`, waited it out, and the key worked.
+
+<Callout type="warning">
+This is one disk. No replication, no RAID, and Longhorn backups don't cover NFS
+volumes. It's for media and anything I can download again. Never SQLite, never
+a database: SQLite over NFS corrupts.
+</Callout>
+
+The new disk is the most boring part of the setup now. Good.
