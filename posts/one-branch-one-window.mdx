@@ -2,7 +2,7 @@
 title: "One branch, one window: a tmux + worktree workflow"
 slug: one-branch-one-window
 publishedAt: '2026-04-25'
-updatedAt: '2026-12-12'
+updatedAt: '2026-12-13'
 summary: >-
   A walkthrough of the terminal workflow I actually use every day. Bare repos,
   git worktrees, tmux windows, and a floating nvim that follows the active
@@ -14,8 +14,8 @@ tags:
   - Git
 published: false
 repos:
-  dotfiles: d813aa8
-  workspan: d77a7a8
+  dotfiles: 7699d74
+  workspan: 1a56831
 ---
 
 For years I worked the same way most people do: one clone of the repo, one branch checked out at a time, and the dance of `git stash`, `git checkout other-branch`, fix the urgent thing, `git checkout -`, `git stash pop`, hope nothing collided.
@@ -114,6 +114,7 @@ The relevant tmux config (from [`tmux.conf`](https://github.com/eduuh/workspan/b
 
 ```tmux
 # Prefix on Ctrl-Space (more comfortable than Ctrl-b)
+unbind C-b
 set -g prefix C-Space
 
 # Project picker
@@ -138,7 +139,7 @@ The two interesting bindings are `prefix + C-o` (project picker) and `prefix + o
 3. Shows a git status preview.
 4. Opens the picked one. A bare repo opens a second picker for its worktrees.
 
-It also has creation shortcuts. Type `repo/branch` and it creates that worktree. Paste a git URL and it clones it.
+It also has creation shortcuts. Type `repo/branch` and it creates that worktree, opens the window and drops you in. No confirmation prompt. Paste a git URL and it clones it.
 
 ## 6. Worktrees as windows
 
@@ -158,14 +159,14 @@ A fresh agent gets its own window. `prefix + G` starts Claude on the current wor
 
 ## 7. Claude in pane 0: the bug that took an afternoon
 
-The first version of this used a shell alias:
+It didn't start that way. The first version split every window in two: Claude in pane 0, a shell in pane 1. And it started Claude with a shell alias:
 
 ```bash
 # in .zshrc
 alias yolo='claude --dangerously-skip-permissions'
 ```
 
-And the tmux scripts ran `tmux new-window "yolo"`. It looked clean.
+The tmux scripts ran `tmux new-window "yolo"`. It looked clean.
 
 It didn't work.
 
@@ -192,9 +193,9 @@ bind C-e run-shell '$HOME/.config/bn/workspan edit land --pane "#{pane_id}" >/de
 
 The [script](https://github.com/eduuh/workspan/blob/main/config/workflow/bin/tmux-git-diff.sh) finds the merge base and opens `DiffviewOpen origin/main`. If nothing differs from `main`, say the branch already merged, I get the latest commit instead.
 
-That popup is for reading. For editing there's `prefix + C-e`, which puts this worktree's own editor on the diff. It's a pane beside the agent, and I can park it without quitting. It goes to a hidden tmux session, so buffers, undo and LSP survive.
+That popup is for reading. For editing there's `prefix + C-e`, which puts this worktree's own editor on the diff. It's a pane beside the agent, and I can park it without quitting. It goes to a hidden tmux session, so buffers, undo and LSP survive. Press it twice and it focuses the editor that's already there instead of stacking a second one.
 
-My first version kept **only one** nvim on the whole tmux server and killed it every time I switched worktrees. No stale buffers, but no memory either. Now each worktree has its own.
+My first version kept **only one** nvim on the whole tmux server and killed it every time I switched worktrees. No stale buffers from yesterday's branch, but no memory either. Switch worktrees and the undo history went with it. Now each worktree has its own.
 
 ## 9. Tasks, so I remember why
 
@@ -218,7 +219,7 @@ The status line badges each window with what its agent is doing: blocked, needs 
 
 Disk. A lot of it, on a big repo with many branches. Each worktree is a full checkout. For my repos this is fine; for someone working on a 10GB monorepo it might not be.
 
-Discipline. The whole thing falls apart if you let `main` drift across worktrees. A daily `refresh-all` job fetches and fast-forwards them before I sit down.
+Discipline. The whole thing falls apart if you let `main` drift across worktrees. A daily `refresh-all` job fetches and fast-forwards them before I sit down. When I can't wait for it, `wt fetch` fetches the current repo.
 
 That's it. Everything else has been net-positive for two years.
 
