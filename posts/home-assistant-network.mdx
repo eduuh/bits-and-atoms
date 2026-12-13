@@ -2,7 +2,7 @@
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
 publishedAt: '2026-10-06'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-13'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
@@ -16,8 +16,8 @@ tags:
 published: true
 status: published
 series:
-  title: Home Lab
-  order: 15
+  title: Home Assistant
+  order: 1
 ---
 
 My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
@@ -176,8 +176,8 @@ the gateway entities **Unavailable** instead of `WAN up` falling to `OFF`. The
 DNS and bandwidth entities stay up, because their numbers are still good.
 
 The script also re-announces its discovery documents on every run now, not
-only at install. The solar post has the story of why: a broker restart wiped
-them and every entity sat Unavailable with no error.
+only at install. A broker restart once wiped them, also in
+[The Checks That Lied](/blog/checks-that-lied).
 
 ## What's still open
 
