@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: 365da2e
+  homelab: f64dacf
 ---
 
 A homelab isn't just servers in a closet. It's a playground for learning, a quiet production environment for the stuff I actually use, and a way to keep my own data on my own machines. Here's the full tour.
@@ -65,7 +65,7 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 cluster/
 ├── apps/           # Application deployments
 ├── networking/     # Ingress, load balancing
-├── storage/        # Longhorn configuration
+├── storage/        # Longhorn and NFS bulk storage
 ├── cert-manager/   # TLS certificates
 ├── external-secrets/ # 1Password Connect + External Secrets
 ├── security/       # Network policies, security alerts
@@ -115,6 +115,8 @@ For a while I had one node, so there was nowhere for the second replica to go. E
 
 I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
 
+Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on a 2 TB HDD in the Proxmox box, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
+
 ## What I self-host
 
 ### Media stack
@@ -147,6 +149,7 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
 | [n8n](https://n8n.io/) | Workflow automation |
+| [OpenSEO](https://github.com/every-app/open-seo) | Self-hosted SEO tool, using the DataForSEO API |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
 | [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
 | [ntfy](https://ntfy.sh/) | Push notifications to my phone |
@@ -167,7 +170,7 @@ Glance ties everything together:
 
 ![Glance dashboard in December 2026, every application and media service reporting OK](/images/glance-home-2026-12.jpg)
 
-Service health, response times, grouped into Applications, Media, and Platform, with bookmarks for the boxes outside the cluster. It's the first thing I check when something feels off.
+Service health and response times, grouped into Applications, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and both Pi-holes. It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -200,6 +203,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
 | n8n | n8n.eduuh.com | Automation |
+| OpenSEO | seo.eduuh.com | SEO research |
 | Memos | memos.eduuh.com | Notes |
 | Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
 | ntfy | ntfy.eduuh.com | Self-hosted push server, not wired to any alerts yet |
@@ -231,7 +235,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. The spare SSDs waiting for the cluster are in [Homelab Hardware](/blog/homelab-hardware). There's also a 1TB drive earmarked for OS-level operations.
 
-Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
+The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Longhorn, and a nightly job moves anything already watched onto the HDD. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
 ## What's next
 
