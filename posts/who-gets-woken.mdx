@@ -2,7 +2,7 @@
 title: Alerts That Wake the Right Person
 slug: who-gets-woken
 publishedAt: '2026-10-21'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-13'
 summary: >-
   One notify call in Home Assistant reached every phone in the house, which was
   right for a dying battery and wrong for everything else. Routing by severity,
@@ -18,6 +18,12 @@ status: published
 series:
   title: Home Assistant
   order: 3
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "`Watchdog` went to a `null` receiver because I had no dead-man switch. If Alertmanager itself died, nothing told me."
 ---
 
 The 20% battery alert in my house is built to break through a silenced phone at
@@ -156,8 +162,7 @@ had nowhere to go before.
 ## What this doesn't cover
 
 `Watchdog` fires forever by design. It's meant for an external dead-man switch
-that alerts when the heartbeat stops. I don't have one, so for now it goes to a
-`null` receiver. If Alertmanager itself dies, nothing tells me.
+that alerts when the heartbeat stops. The update below has the one I built.
 
 And the Home Assistant webhook automation that receives the cluster's alerts
 exists only in Home Assistant. It isn't in the repo.

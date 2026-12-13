@@ -16,6 +16,13 @@ series:
   order: 1
 repos:
   homelab: a868ec0
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "The second node was the Dell laptop. It ran the ACEMAGIC's Talos worker config, so it went by `intel-w-acemagic`."
+      - "The Dell's built-in network port had no link, so it ran on a USB Ethernet adapter. Its battery held about 10% of its design capacity, so the house inverter backup was what protected it."
 ---
 
 Before diving into software and services, let's talk hardware. My homelab started on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
@@ -47,7 +54,7 @@ The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is the Dell laptop, a worker.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is a worker VM on my desktop, `intel-w-laptopvm`.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
@@ -177,10 +184,8 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 The ACEMAGIC did not get repurposed. It died. The Dell laptop sat in a drawer,
 unassigned, until it took the ACEMAGIC's place as the second node.
 
-It runs the same Talos worker config the ACEMAGIC used, so it still goes by
-`intel-w-acemagic`. The built-in network port has no link, so it's on a USB Ethernet
-adapter. The battery holds about 10% of its design capacity. That's no UPS. The
-house inverter backup is what protects it.
+It held that spot until 2 December 2026, when it went down and didn't come
+back. A worker VM on my desktop took its place.
 
 Worth leaving in as a reminder that "next steps" in a homelab post are a wish list,
 not a roadmap.

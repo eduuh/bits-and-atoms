@@ -12,6 +12,13 @@ tags:
   - my-blog
 published: true
 changelog:
+  - version: "1.3"
+    date: "2026-12-13"
+    changes:
+      - "Moved details about things that no longer exist into this history"
+    retired:
+      - "Production was the `main` branch of a `blog-2026` repo. A GitHub Actions workflow built it and ran `cloudflare/wrangler-action@v3` on every push to `main` or `staging`, so a push to `main` updated production and a push to `staging` updated staging."
+      - "The cost list included GitHub Actions, free for public repos."
   - version: "1.2"
     date: "2026-12-13"
     changes:
@@ -32,7 +39,7 @@ Deploying to production is easy. The hard part is having a staging environment t
 
 ## The problem
 
-Production lives at `eduuh.com`. Public, indexed by search engines. Staging lives at `staging.eduuh.com`, private, for poking at changes before they go live. `eduuh.com` should serve the `main` branch of `blog-2026`, and `staging.eduuh.com` should serve the `staging` branch.
+Production lives at `eduuh.com`. Public, indexed by search engines. Staging lives at `staging.eduuh.com`, private, for poking at changes before they go live. `eduuh.com` should serve the production deployment of the `blog-2026` Pages project, and `staging.eduuh.com` should serve the `staging` branch.
 
 Cloudflare Pages handles the deployment, but both environments are public by default.<Footnote id={1}>Cloudflare Pages creates preview deployments for every branch and pull request, publicly accessible by default.</Footnote> I needed staging behind authentication without wiring anything into the app itself.
 
@@ -40,18 +47,6 @@ You can set all of this up through the dashboard but I don't know, I just didn't
 
 ```d2
 direction: right
-
-GitHub: {
-  shape: rectangle
-  main: main branch
-  staging: staging branch
-}
-
-Actions: GitHub Actions {
-  shape: rectangle
-  build: Build
-  deploy: Deploy
-}
 
 Cloudflare: {
   shape: rectangle
@@ -65,12 +60,7 @@ Sites: {
   stage: staging.eduuh.com
 }
 
-GitHub.main -> Actions.build: push
-GitHub.staging -> Actions.build: push
-Actions.build -> Actions.deploy
-Actions.deploy -> Cloudflare.pages
-
-Cloudflare.pages -> Sites.prod: main branch
+Cloudflare.pages -> Sites.prod: production
 Cloudflare.pages -> Sites.stage: staging branch
 
 User: User {
@@ -86,7 +76,7 @@ The thing to notice: Cloudflare Access intercepts requests to `staging.eduuh.com
 
 ## API token and permissions
 
-Grabbed an API token from [the Cloudflare dashboard](https://dash.cloudflare.com/profile/api-tokens). The GitHub Actions deployment token only needs `Cloudflare Pages: Edit`.
+Grabbed an API token from [the Cloudflare dashboard](https://dash.cloudflare.com/profile/api-tokens). A token that only deploys needs just `Cloudflare Pages: Edit`.
 
 For the setup below you need more: `Account > Account Settings > Read`, `Zone > DNS > Edit` for the CNAME records, `Access: Apps and Policies (Edit)`, and `Access: Organizations, Identity Providers, and Groups (Edit)`. Or use the "Edit Cloudflare Zero Trust" template and add DNS and Pages permissions on top.
 
@@ -151,63 +141,6 @@ curl -X POST \
 ```
 
 Keep `proxied: true`. An unproxied record, or DNS outside Cloudflare, sends the custom domain to production. The `staging` branch also needs one successful deployment before the alias exists.
-
-## GitHub Actions workflow
-
-The deployment workflow pushes to different branches based on the environment:
-
-```yaml
-name: Deploy to Cloudflare Pages
-
-on:
-  push:
-    branches:
-      - main
-      - staging
-  workflow_dispatch:
-    inputs:
-      environment:
-        description: 'Environment to deploy to'
-        required: true
-        default: 'staging'
-        type: choice
-        options:
-          - staging
-          - production
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - run: npm ci
-      - run: npm run build
-
-      - name: Set environment
-        id: env
-        run: |
-          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
-            echo "branch=main" >> $GITHUB_OUTPUT
-          else
-            echo "branch=staging" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy out --project-name=${{ vars.CLOUDFLARE_PROJECT_NAME }} --branch=${{ steps.env.outputs.branch }}
-```
-
-Push to `main`, production updates. Push to `staging`, staging updates.
 
 ## Setting up Cloudflare Access
 
@@ -327,11 +260,10 @@ The identity provider has to be linked on the app, not just configured globally.
 The whole setup is free:
 - Cloudflare Pages, free tier covers most sites
 - Cloudflare Access, free for up to 50 users
-- GitHub Actions, free for public repos
 
 | URL | Branch | Protected |
 |-----|--------|-----------|
-| `eduuh.com` | main | Public |
+| `eduuh.com` | production | Public |
 | `staging.eduuh.com` | staging | Access (email OTP) |
 | `*.blog-2026-290.pages.dev` | all previews | Access (wildcard) |
 

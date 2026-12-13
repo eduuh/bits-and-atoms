@@ -2,7 +2,7 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-12-12'
+updatedAt: '2026-12-13'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears for nine days.
 image: /images/covers/longhorn-distributed-storage.webp
 imageLight: /images/covers/longhorn-distributed-storage.light.webp
@@ -16,6 +16,12 @@ series:
   order: 3
 repos:
   homelab: a868ec0
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "The second node was my old Dell laptop. It ran the ACEMAGIC's Talos worker config, so it went by `intel-w-acemagic`, and gave Longhorn a 928 GiB disk at `/var/lib/longhorn`."
 ---
 
 Storage is the hardest part of running a Kubernetes homelab. Stateless apps are easy: they crash, they restart, they reschedule. But databases, media libraries, and config files need somewhere persistent to live. And that somewhere needs to survive node failures, reboots, and the general chaos of running hardware at home.
@@ -37,11 +43,11 @@ I run two nodes today, and each one gives Longhorn one disk:
 | Node | Role | Disk | Tags |
 |------|------|------|------|
 | `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
-| `intel-w-acemagic` (Dell laptop) | Worker | 928 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
+| `intel-w-laptopvm` (VM on my desktop) | Worker | 398 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
 
 It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy.
 
-Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
+Then my old Dell laptop joined as the second node, until it went down on 2 December 2026. The second node now is a Talos VM on my desktop, `intel-w-laptopvm`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
 
 ![Longhorn dashboard in December 2026: 19 volumes healthy, 1.32 Ti schedulable of 1.81 Ti, 2 nodes schedulable](/images/longhorn-dashboard-2026-12.jpg)
 
