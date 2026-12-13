@@ -2,6 +2,7 @@
 title: Wiring Home Assistant Into My Solar Inverter
 slug: home-assistant-solar-inverter
 publishedAt: '2026-08-14'
+updatedAt: '2026-12-13'
 summary: >-
   A Growatt inverter, a Raspberry Pi running Solar Assistant, and Home Assistant
   on Proxmox. Bridging them took an MQTT broker, a form that silently discarded
@@ -14,8 +15,8 @@ tags:
   - Smart Home
 published: true
 series:
-  title: Home Lab
-  order: 14
+  title: Home Power
+  order: 3
 ---
 
 I have had solar for a while and Home Assistant for about a day. The interesting
@@ -48,6 +49,13 @@ add-ons and its own update mechanism, and a container cannot give it that. On an
 8 GB box
 already running a firewall VM and a Pi-hole container, that meant memory
 ballooning: 4 GB assigned, 2 GB floor, so it gives memory back when it is idle.
+
+<Callout type="info" title="Update, December 2026">
+
+The VM now has a flat 2 GB with ballooning off. The current setup is in
+[Home Assistant on a Segmented Network](/blog/home-assistant-network).
+
+</Callout>
 
 ## MQTT, and a form that ate my input
 
@@ -248,21 +256,12 @@ A bare "battery at 30%" is not actionable. Hours-until-dark is.
 All three tiers share one notification id, so 50 → 30 → 20 replaces rather than
 stacking three stale messages.
 
-<Callout type="gotcha" title="The entity picker will hand you the wrong sensor and it will look fine">
-
-Setting up the energy dashboard, I selected the discharge sensor and the picker
-gave me **Battery energy in**, the charge sensor, for the *discharged* slot. I
-caught it on the confirmation screen.
-
-Had it saved, every graph would have shown charging as discharging. Battery
-numbers are symmetric enough that the swap does not announce itself; it would
-have looked entirely plausible for months.
-
-The same list has a `Capacity` sensor, classed as energy and
-`total_increasing`. It is the bank's nameplate size, a constant, and it sits
-there looking exactly as valid as the real ones.
-
-</Callout>
+**Restarted mid-outage.** Thirty seconds after Home Assistant starts, once MQTT
+has reconnected, it compares the grid reading with its outage flag. If the grid
+is already gone, it sets the flag and tells me the outage is still going, with
+the battery level and hours left. If the grid came back while it was down, it
+clears the flag. Without this, a restart during an outage left it blind until
+the next transition.
 
 ## From watching to switching things off
 
@@ -309,8 +308,8 @@ everyone is out during an outage, both go off. The freezer is never included.
 An empty house is not a reason to spoil food.
 
 That automation carries three guards, because *nobody is home* is a dangerous
-thing to be wrong about, and my home zone turned out to be configured three
-kilometres from my house. Occupancy is counted only from people who are actually
+thing to be wrong about. My home zone once sat three kilometres from the house,
+which [Alerts That Wake the Right Person](/blog/who-gets-woken) covers. Occupancy is counted only from people who are actually
 reporting; a phone that has gone quiet cannot authorise switching anything off;
 and fifteen minutes of absence is required, because walking to the shop is not an
 evacuation.
@@ -349,30 +348,11 @@ with nothing to report.
 
 ### The heartbeat was fine. The entities evaporated anyway.
 
-That paragraph was true and still cost me a day, because I had the failure
-directions backwards.
-
-Weeks later every one of those entities went `Unavailable` at once. By the
-design above, that means the guard died. It had not. It was running every
-minute, exiting zero, publishing to a broker that was
-holding its current heartbeat on the exact topic those entities named, through an
-MQTT integration that reported itself `loaded` the whole time. Nothing logged an
-error.
-
-MQTT discovery documents are **retained messages**, and this broker does not
-persist retained messages across a restart. My guard published its discovery
-once, by hand, at install time. When the broker restarted, the definitions were
-gone. Home Assistant kept the entities in its registry with nothing left to
-rebuild them from, and they sat unavailable permanently while the guard wrote
-happily into the void.
-
-Solar Assistant's fifty-nine entities came back from the same restart without a
-scratch, for one reason: it re-announces continuously. I had assumed "retained"
-meant the broker would remember on my behalf.
-
-So both my publishers now re-announce on every run. A few dozen extra retained
-messages every five minutes, and a class of permanent silent failure becomes a
-five-minute self-heal.
+Weeks later every one of those entities went `Unavailable` at once, with the
+guard running fine. A broker restart had wiped the discovery documents it
+published only once, at install. The full story is in
+[The Checks That Lied](/blog/checks-that-lied). The guard now re-announces on
+every run.
 
 <Callout type="warning" title="`Unavailable` had stopped meaning what I built it to mean">
 

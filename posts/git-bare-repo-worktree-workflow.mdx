@@ -103,7 +103,7 @@ The directory convention is predictable: `wt add my-feature` always creates `~/p
 
 `wt remove` won't delete a worktree until its PR is merged. `--force` overrides that.
 
-Some repos don't benefit from this. Things I don't branch-develop, like my notes, stay as regular clones. My [dotfiles](https://github.com/eduuh/dotfiles) setup keeps [the list](https://github.com/eduuh/dotfiles/blob/main/.bin/setup/regular-repos.zsh), and `wt` reads exceptions from `BN_REGULAR_CLONE_REPOS`. Dotfiles and my neovim config used to be on it. I branch-develop both now, so they're bare like everything else.
+Some repos don't benefit from this. Things I don't branch-develop, like my notes, stay as regular clones. My [dotfiles](https://github.com/eduuh/dotfiles) setup keeps [the list](https://github.com/eduuh/dotfiles/blob/main/.bin/setup/regular-repos.zsh), and `wt` reads exceptions from `BN_REGULAR_CLONE_REPOS`, which is empty by default. Dotfiles and my neovim config used to be on it. I branch-develop both now, so they're bare like everything else.
 
 ## `tat`: one picker for every worktree
 

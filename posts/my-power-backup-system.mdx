@@ -1,7 +1,8 @@
 ---
-title: My Power Backup System
+title: 'My Power System: From Backup to Primary Supply'
 slug: my-power-backup-system
 publishedAt: '2026-02-01'
+updatedAt: '2026-12-13'
 summary: >-
   A 3 kW hybrid inverter and a 5.12 kWh battery, bought to ride out power cuts.
   Three years later the panels went up and it quietly became the primary supply,
@@ -13,7 +14,7 @@ tags:
   - Smart Home
 published: true
 series:
-  title: Home Infrastructure
+  title: Home Power
   order: 1
 ---
 
@@ -51,7 +52,7 @@ important loads long enough that I am not sitting in the dark waiting for mains.
 | Part | What I fitted |
 |---|---|
 | Inverter | Growatt SPF 3000TL HVM-24 (3 kW hybrid, 24 V) |
-| Battery | 2 × SRNE SR-EOS02B-24, 5.12 kWh LiFePO4 |
+| Battery | 2 × SRNE SR-EOS02B-24, 5.12 kWh LiFePO4 in total |
 | Protection | Surge protection devices and fusing |
 
 Hybrid, because I wanted the option of panels later without replacing the
@@ -60,10 +61,86 @@ fast enough that computers don't even blink.
 
 That was the system for three years, and it did the job it was bought for.
 
+## Four panels on a flat roof
+
+The short version: four panels, about 2.5 kW, sitting on two steel frames on a
+flat concrete roof. An installer did the roof. I did everything from the
+inverter inward.
+
+![Four solar panels on low steel frames on a flat concrete roof, in two pairs](/images/solar-array-2026.jpg)
+
+| Part | What it is |
+|---|---|
+| Panels | 4 × Jinko JKM625N-66HL4M-BDV, N-type, bifacial |
+| Array | 2.5 kW at standard test conditions |
+| Wiring | Two strings of two panels, in parallel |
+
+### Read the nameplate
+
+Every number below comes off the label on the back of one panel.
+
+![The nameplate on the back of a Jinko JKM625N-66HL4M-BDV panel](/images/solar-panel-nameplate.jpg)
+
+| | Front only (STC) | With rear gain (BNPI) |
+|---|---|---|
+| Max power | 625 W | 690 W |
+| Voltage at max power | 40.88 V | 40.88 V |
+| Current at max power | 15.29 A | 16.88 A |
+| Open-circuit voltage | 49.28 V | 49.26 V |
+| Short-circuit current | 16.14 A | 17.83 A |
+
+Each panel is 2382 × 1134 mm and weighs 32.4 kg. Four of them is about 130 kg
+and close to 11 m² of glass.
+
+The second column is the bifacial part. The back of the panel is glass too, and
+it makes power from light bouncing up off the roof. Jinko's 690 W figure
+assumes 135 W/m² hitting the rear. I have no idea what my concrete roof
+actually reflects. So I count the panel as 625 W and treat anything extra as
+weather.
+
+### Two strings of two
+
+<div className="dark:hidden">
+
+![Four panels as two pairs, each pair joined in series, the two strings merging into one cable to the inverter and battery](/images/solar-strings.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![Four panels as two pairs, each pair joined in series, the two strings merging into one cable to the inverter and battery](/images/solar-strings.webp)
+
+</div>
+
+The four panels are two strings of two, and the two strings meet in parallel
+before the inverter.
+
+| | One panel | One string (2 in series) | Array (2 strings in parallel) |
+|---|---|---|---|
+| Open-circuit voltage | 49.28 V | 98.6 V | 98.6 V |
+| Voltage at max power | 40.88 V | 81.8 V | 81.8 V |
+| Current at max power | 15.29 A | 15.29 A | 30.6 A |
+| Short-circuit current | 16.14 A | 16.14 A | 32.3 A |
+
+Two of each keeps the voltage under
+100 V, even with the panels open-circuit on a cold, bright morning when their
+voltage peaks.
+
+### The inverter side
+
+The Growatt is a 3 kW unit on a 24 V battery. The array is about 2.5 kW, so the
+panels never ask the inverter for more than it can take.
+
+Two settings do most of the work:
+
+- **Charger source: Solar only.** The battery charges from the roof and never
+  from mains. Utility exists purely to carry load when the battery is spent.
+- **Output: Solar/Battery/Utility.** The house runs on the panels first, then
+  the battery, and the grid only when both are out.
+
+The batteries talk to the inverter over CAN, so it reads the real state of
+charge from their BMS instead of guessing from voltage.
+
 ## What actually happened
-
-![The four solar panels on their steel frames on the roof](/images/solar-array-2026.jpg)
-
 
 The panels went up, and the system stopped being a backup that occasionally
 runs and became the thing that runs the house.
@@ -89,12 +166,8 @@ Solar covered a bit over three quarters of the house.
 The pattern is sharper than the average suggests. Five of the ten days drew
 **exactly nothing** from the grid. Not a little, zero. On the overcast run at the
 start of the month, production halved and the grid picked up the difference.
-
-The charger is set to **Solar only**, so the inverter never charges the bank from
-mains. Utility exists purely to carry load when the battery is spent. That is why
-the grid column is zero so often. The house simply never needs it.
-
-## The thing I did not expect
+With the charger on Solar only, that is why the grid column is zero so often.
+The house simply never needs it.
 
 Adding monitoring changed what I know, not just what I can see.
 
@@ -128,77 +201,36 @@ disambiguate it.
 
 </Callout>
 
+The roof is the reliable part of this whole system. Everything I built to
+measure it has failed more often than four sheets of glass on a steel frame.
+[The Checks That Lied](/blog/checks-that-lied) is a list of those failures.
+
+<Callout type="info" title="Update, December 2026">
+
+The monitoring failed again, and bigger. Home Assistant has no inverter data
+from 12 September to 29 November. No load, no solar, no battery. The array was
+up there the whole time, presumably making power, and I can't show you any of
+it. The feed came back on 30 November. I haven't found out why it stopped.
+
+</Callout>
+
 ## Runtime, and knowing when to stop
 
-The bank is 5.12 kWh, and the inverter cuts out at 15% state of charge. At the
-house's overnight draw of roughly 250 W, that is somewhere around fourteen hours
-from a full battery. Enough to sleep through an outage and be recharging by
-mid-morning.
+The bank is 5.12 kWh, and the inverter cuts out at 15% state of charge. That
+leaves 5.12 kWh × 85% ≈ 4.35 kWh. At the house's overnight draw of roughly
+250 W, that is about seventeen hours from a full battery. Enough to sleep
+through an outage and be recharging by mid-morning.
 
 Knowing that number turned out to matter for something other than comfort. The
 homelab runs on this inverter, so a long enough outage does not gently degrade.
-It drops a running hypervisor cold. I now have a watchdog that reads the
-battery over MQTT once a minute and shuts the servers down gracefully at 20%,
-while there is still an hour of margin. Two useful properties fell out of
-writing it:
+It drops a running hypervisor cold.
 
-- It runs on the hypervisor, **not** in Home Assistant. Home Assistant is a
-  virtual machine on the box being shut down, and a guard that dies with the
-  thing it guards is not a guard.
-- It **fails open**. If it cannot read the battery, broker down or Pi rebooting,
-  it does nothing. The worst case is the hard cut I already had. Failing the
-  other way would mean powering the house's router off because a Raspberry Pi
-  restarted.
-
-## Buying hours instead of only shutting down
-
-The guard is a last resort. It fires at 20%, and everything it does is
-subtraction. The servers go away and stay away until I intervene.
-
-Between a full bank and that point there is a lot of runtime to be bought, and
-none of it requires turning off anything I would miss. That became obvious
-during an outage that ran **three days**, with the battery working down into the
-low forties while I watched a dashboard tell me how long I had left.
-
-So the house now sheds, in an order that matches what I would actually give up:
-
-```
-45%   dispenser        nobody notices
-35%   TV               switched at the socket, so standby goes too
-30%   living room system
-25%   deep freezer     last, because food
-────────────────────────────────────────
-20%   the guard shuts the servers down
-15%   the inverter cuts everything
-```
-
-Only during an outage. On mains a deep cycle is just a deep cycle, and nothing
-should be switching itself off because the sun was poor.
-
-The freezer sits deliberately at the bottom. It is the largest continuous load
-and the most tempting thing to cut first, and it is also the one whose cost is
-measured in spoiled food rather than inconvenience. Everything cheap goes first.
-
-A clock-driven layer sits under it: the freezer rides its thermal mass between
-03:00 and 07:00, and the dispenser is off overnight. The two layers collided in a
-way worth recording. A reconciler re-asserts the schedule every fifteen minutes,
-because a missed switch-*on* is invisible; you find out by opening the freezer
-days later. But during shedding that is exactly wrong: it would switch the
-freezer back on four minutes after a battery crisis switched it off, and neither
-automation would look broken on its own. So shedding raises a counter, and the
-reconciler stands down while it is above zero.
-
-<Callout type="warning" title="Two automations owning one socket is worse than either being wrong">
-
-The failure here is not that one of them is buggy. Both work exactly as written.
-They simply disagree about who owns the freezer, and the result is a socket that
-flips state every quarter of an hour with two green automations behind it.
-
-Whenever something can be switched by more than one rule, one of them has to be
-able to see the other's intent. A counter both sides read is enough; two rules
-that cannot see each other is not.
-
-</Callout>
+So the battery now has two jobs during an outage. Home Assistant sheds loads in
+the order I would give them up, the deep freezer last, and a watchdog on the
+hypervisor shuts the servers down gracefully at 20%, while there is still an
+hour of margin. An outage that ran **three days** is what made me build it. The
+shedding ladder and the guard are in
+[Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter).
 
 Three years ago this was a box that kept the lights on during cuts. It is now
 the primary supply, with the grid as the fallback. That is the inverse of what

@@ -2,7 +2,7 @@
 title: Teaching tmux What "Done" Means
 slug: teaching-tmux-what-done-means
 publishedAt: '2026-06-21'
-updatedAt: '2026-12-09'
+updatedAt: '2026-12-12'
 summary: >-
   I run builds, tests, and AI agents across a dozen worktrees at once. tmux could
   show me all of them. It just couldn't tell me which ones finished. So I taught it.
@@ -22,14 +22,14 @@ tldr: >-
 keyTakeaways:
   - Sessions are projects, windows are worktrees. One window per unit of work
   - monitor-silence + an alert-silence hook badges a window ✓ the moment its job goes quiet
-  - One key spawns a Claude Code agent in a worktree, auto-watched for completion
+  - One key spawns a Claude Code agent in a worktree, and its hooks report its state to the tab
   - A cockpit popup rolls up every in-flight window across all sessions
   - Silence is a heuristic, so completion-watching is opt-in per window, not global
 series:
   title: The Workflow
   order: 2
 repos:
-  workspan: dc56487
+  workspan: d77a7a8
 ---
 
 I usually have a dozen things running at once. A release build in one worktree. A test suite in another. Two or three Claude Code agents chewing through separate branches. A long `terraform plan`. They're all in tmux, each in its own window, exactly where I left them.
@@ -103,13 +103,16 @@ I fire off three of them across three branches and walk away. The status bar tel
 
 ## A cockpit, not a window manager
 
-The last piece is a roll-up. <Kbd>prefix</Kbd> <Kbd>S</Kbd> opens a popup that scans *every* session and shows what's in flight, what's still working and what's done, above my cross-branch workspan summary:
+The last piece is a roll-up. <Kbd>prefix</Kbd> <Kbd>S</Kbd> opens a popup that scans *every* session and shows what's in flight, what's still working and what's done, then each agent's health (active, idle or stuck) and my cross-branch workspan summary:
 
 <Terminal lines={[
   "In-flight windows",
-  "  … working  workspan:3   ⛏ feat-mcp-server   (quiet 12s = done)",
+  "  … working  workspan:3   ⛏ feat-mcp-server   4m",
   "  ✓ done      workspan:4   ⛏ fix-status-line",
-  "  … working  tracker:2  release-build",
+  "  … watching tracker:2  release-build  (quiet 12s = done)",
+  "",
+  "Fleet health",
+  "  1 running · 0 starting · 1 active · 0 idle · 0 stuck · 1 ended",
   "",
   "workspan summary",
   "  workspan/feat-mcp-server   [ ] wire up the resolver",

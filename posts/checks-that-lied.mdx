@@ -2,6 +2,7 @@
 title: The Checks That Lied
 slug: checks-that-lied
 publishedAt: '2026-09-05'
+updatedAt: '2026-12-13'
 summary: >-
   I segmented my network, wrote tests to prove it, and watched the tests pass
   while measuring nothing at all. Then the same disease turned up in my home
@@ -15,7 +16,7 @@ tags:
 published: true
 series:
   title: Home Lab
-  order: 13
+  order: 5
 ---
 
 I spent an evening carving my house into segments. IoT on its own VLAN, unable
@@ -136,13 +137,10 @@ Two other variants of this same mistake showed up later in the same codebase:
 With honest tests, a real leak finally surfaced. An IoT device could query DNS
 on `10.10.0.1`, the firewall's TRUSTED address.
 
-The rule looked airtight. It allowed DNS to `(self)` and blocked everything
-else. But in pf, `(self)` expands to **every address on the firewall**, on every
-interface. A device on the IoT segment was permitted to talk to the firewall's
-TRUSTED-side address, which is exactly the boundary I was trying to draw.
-
-The fix is to name the interface address explicitly. Use `opt1ip` rather than
-`(self)`. One word, and a hole closes.
+The rule looked airtight. It allowed DNS to `(self)`, and in pf `(self)` means
+every address on the firewall, the TRUSTED one included. The rule and its fix
+are in [the firewall post](/blog/opnsense-firewall). The part that belongs here
+is that both earlier tests had missed it. Only the honest one could see it.
 
 ## The layer 2 hole underneath all of it
 
@@ -219,11 +217,9 @@ namespace holds one interface, leased 10.30.0.102, default via 10.30.0.1
   trunk  ether5 pvid=10 ingress-filtering     ✓
 ```
 
-The DNS block list matters more than it looks. Blocking port 53 is easy and
-almost useless on its own. A device that wants to dodge your filtering will use
-DNS-over-HTTPS on 443, which is indistinguishable from web traffic unless you
-name the resolvers. So the check list includes the DoH and DoT endpoints of
-every major provider, and the rule set blocks them by address.
+The DNS lines are there because blocking port 53 on its own stops almost
+nothing. [The firewall post](/blog/opnsense-firewall) covers why, and how the
+rules block DoH and DoT by address.
 
 <Callout type="info" title="Update, December 2026">
 
@@ -277,7 +273,9 @@ Same day. My dashboard reported the internet down. A speed test pulled
 220 Mbit/s while it did.
 
 The script reads gateway latency and loss out of dpinger over SSH. SSH had
-broken. And the code did this:
+broken: a config reload on the firewall had dropped root's authorized keys.
+Getting back in is its own story, in [the firewall post](/blog/opnsense-firewall).
+The part that matters here is what the script did with no reading:
 
 ```bash
 "${WAN_LOSS:-100}"

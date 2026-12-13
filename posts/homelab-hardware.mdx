@@ -2,7 +2,7 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-13'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them now.
@@ -49,7 +49,7 @@ This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the contro
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
-- RAM: 13 GB
+- RAM: 12.5 GiB
 - Storage: ~1 TB
 - Network: 2.5GbE
 - Cost: 40,000 KSH
@@ -127,7 +127,7 @@ ones. So an untrusted device can emit a frame tagged with the management VLAN, a
 the bridge will honour that tag without checking whether the port belongs to that
 VLAN.
 
-I had a segment that passed 18 isolation tests while this hole was open, because
+I had a segment that passed all 18 isolation tests I had then (the suite is 40 checks now) while this hole was open, because
 every test ran over a path that did not traverse the switch. A test that cannot see
 the thing it claims to verify is worse than no test. It manufactures confidence.
 
