@@ -30,7 +30,7 @@ I went looking for a single write-up pairing a **Growatt SPF** inverter with **S
 
 ## The short version
 
-<Callout type="tip" title="Working configuration">
+<Callout type="gotcha" title="Working configuration">
   Everything below is what got a real state-of-charge reading onto the inverter.
 </Callout>
 
@@ -70,7 +70,7 @@ Wire it **straight-through**. Growatt pin 4 → battery pin 4, pin 5 → pin 5. 
   The SRNE battery manual says to cut pins 1 & 2 if you use a standard network cable. That instruction is for connecting to an **SRNE-brand inverter** (which runs RS485 on pins 7 & 8). A **Growatt** uses RS485 on pins 1 & 2 and CAN on pins 4 & 5, so cutting 1 & 2 would remove wires you might need. For CAN it doesn't matter either way, but don't follow it blindly.
 </Callout>
 
-<Callout type="tip" title="The blue pair is standard-proof">
+<Callout type="gotcha" title="The blue pair is standard-proof">
   Pins 4 and 5 are the **blue pair**, solid blue (CAN-H) and white/blue (CAN-L), sitting dead center in the connector. Ethernet's two wiring standards (T568A/T568B) only swap the orange and green pairs; **the blue pair never moves**. So for CAN you can ignore which standard your cable is: grab the two middle wires.
 </Callout>
 
