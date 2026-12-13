@@ -2,6 +2,7 @@
 title: 'A fifteen-minute Neovim drill I can repeat every day'
 slug: practising-neovim
 publishedAt: '2026-11-27'
+updatedAt: '2026-12-12'
 summary: >-
   A daily practice routine for my Neovim config: a five-minute warm-up on
   motions and files, then one rotating drill for LSP, debugging, git review
@@ -13,7 +14,7 @@ tags:
 published: false
 status: draft
 repos:
-  nvim: 94d871d
+  nvim: 120a10e
 ---
 
 My Neovim config has a debugger, a diff reviewer, an HTTP client and an LSP setup that can rename across a monorepo. On a normal day I use about four of its keys.
@@ -126,9 +127,10 @@ Now debug it instead of reading it:
 
 1. Put the cursor on `total += …` and press <Kbd>;</Kbd> <Kbd>b</Kbd>. A `●` appears.
 2. <Kbd>Space</Kbd> <Kbd>r</Kbd> <Kbd>d</Kbd> starts the current file under the Node debugger.
-3. When it stops, put the cursor on `i` and press <Kbd>Space</Kbd> <Kbd>d</Kbd> <Kbd>e</Kbd> to evaluate it.
+3. When it stops, variable values appear at the end of the lines. Put the cursor on `i` and press <Kbd>Space</Kbd> <Kbd>d</Kbd> <Kbd>e</Kbd> to evaluate it.
 4. <Kbd>;</Kbd> <Kbd>d</Kbd> continues to the next hit. Watch `i` reach `2` while `items.length` is still `2`.
-5. <Kbd>;</Kbd> <Kbd>t</Kbd> ends the session. Change `<=` to `<` and rerun `node cart.js`.
+5. <Kbd>;</Kbd> <Kbd>t</Kbd> ends the session. Press <Kbd>;</Kbd> <Kbd>b</Kbd> on the same line again to remove the breakpoint; they're saved per working directory, so one you leave is back next time.
+6. Change `<=` to `<` and rerun `node cart.js`.
 
 <Callout type="success" title="Checkpoint">
   You saw `i` equal `items.length` inside the loop, in the debugger, before you fixed it. The output should be `PRACTICE total: 305`.
@@ -177,7 +179,7 @@ This writes two requests against httpbin, a public echo service, and an env file
 2. In the result pane, <Kbd>H</Kbd> and <Kbd>L</Kbd> cycle through the Response, Headers, Cookies and Statistics views.
 3. Move to the second request and run it. httpbin echoes back the headers it received, so `"X-Practice": "practice-4821"` in the body proves the value came from `.env`.
 4. Change the value in `.env` and save it. rest.nvim reads the file again on every request.
-5. Press <Kbd>Space</Kbd> <Kbd>h</Kbd> <Kbd>R</Kbd> first. It replays the last request exactly as it was sent, so the echo still shows the old value. Now put the cursor back on the request and press <Kbd>Space</Kbd> <Kbd>h</Kbd> <Kbd>r</Kbd>. That builds it again and picks up the new value.
+5. Put the cursor back on the request and press <Kbd>Space</Kbd> <Kbd>h</Kbd> <Kbd>r</Kbd>. That builds it again and picks up the new value. There's also <Kbd>Space</Kbd> <Kbd>h</Kbd> <Kbd>R</Kbd> to rerun the last request, but with rest.nvim 3.13 and curl 8.23 it fails for me with `request failed`.
 
 <Callout type="success" title="Checkpoint">
   Change a header value without editing the `.http` file, and see the new value echoed back.
