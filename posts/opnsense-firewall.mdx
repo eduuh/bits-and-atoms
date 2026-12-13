@@ -2,6 +2,7 @@
 title: Opnsense - Firewall
 slug: opnsense-firewall
 publishedAt: '2026-03-04'
+updatedAt: '2026-12-13'
 summary: >-
   The rules that seal my IoT segment, in the order they have to be written, and
   the two that look redundant until you understand what they are for.
@@ -13,7 +14,7 @@ tags:
 published: true
 series:
   title: Home Lab
-  order: 7
+  order: 4
 ---
 
 Routing moves packets. The firewall decides *which* packets are allowed to move.
@@ -138,12 +139,9 @@ Every rule above is verified by a script that runs from inside the segment: a
 network namespace on a VLAN sub-interface, with a real DHCP lease and no second
 route out.
 
-That detail is load-bearing. My first isolation test ran from a dual-homed
-machine that could reach the targets by a path avoiding the firewall entirely. It
-reported four leaks that did not exist. It was measuring nothing.
-
-I wrote up that failure and the others like it in
-[The Checks That Lied](/blog/checks-that-lied). Every one of them produced a
+That detail is load-bearing. The first versions of the test measured nothing,
+and [The Checks That Lied](/blog/checks-that-lied) covers how. Every one of them
+produced a
 confident result about something it never measured, which is worse than no test
 at all.
 
@@ -160,11 +158,9 @@ DNS, the web UI, the internet, all fine. The only thing that had changed was
 that neither my laptop nor the hypervisor could log in any more.
 
 That would have been a mild annoyance except for what it took down with it. My
-network monitoring reads gateway latency and packet loss out of `dpinger` over
-SSH. With SSH gone it read nothing. And because of a default I have since fixed,
-it published *nothing* as **100% packet loss**. So for a day the house
-dashboard confidently reported the internet was down, while a speed test pulled
-220 Mbit/s through the same link.
+network monitoring reads gateway loss over SSH, and for a day it reported the
+internet down on a healthy link. That half is in
+[The Checks That Lied](/blog/checks-that-lied).
 
 Two separate failures, one root cause, and neither announced itself.
 
