@@ -2,8 +2,9 @@
 title: The Git Bare Repo + Worktree Workflow I Use for Everything
 slug: git-bare-repo-worktree-workflow
 publishedAt: '2026-03-06'
+updatedAt: '2026-12-09'
 summary: >-
-  How I replaced git clone with bare repos and worktrees, and built a CLI toolchain around it for branch notes, tmux sessions, and zero-friction context switching.
+  How I replaced git clone with bare repos and worktrees, and built a CLI around it for tasks, tmux sessions, and zero-friction context switching.
 image: /images/git-bare-repo-worktree-workflow/cover.webp
 tags:
   - Git
@@ -13,14 +14,14 @@ tags:
 published: false
 status: draft
 tldr: >-
-  Clone repos as bare, create worktrees per branch, never stash again. I built wt (worktree manager), bn (branch notes), and tat (tmux session manager) to tie it all together.
+  Clone repos as bare, create worktrees per branch, never stash again. I built workspan to tie it all together: wt (worktree manager), tat (tmux picker), and tasks.
 keyTakeaways:
   - Bare repos eliminate the "dirty working directory" problem entirely
   - Worktrees give you parallel branches as actual directories, no checkout needed
-  - A small CLI toolchain (wt, bn, tat) turns this from a git trick into a full workflow
-  - Branch notes that travel with your worktrees keep context across sessions
+  - One CLI (workspan, with wt and tat) turns this from a git trick into a full workflow
+  - Tasks hold the context, so coming back to a worktree after a week costs nothing
 repos:
-  workspan: 3e359f2
+  workspan: dc56487
   dotfiles: 18a4b89
 ---
 
@@ -85,7 +86,7 @@ With a bare repo, there's no privileged worktree. They're all equal. You can add
 
 ## `wt`: the worktree manager
 
-Typing those `git worktree add` commands gets old. I wrote [`wt`](https://github.com/eduuh/dotfiles/blob/main/.bin/wt), a ~300-line zsh script that wraps the common operations:
+Typing those `git worktree add` commands gets old. I wrote `wt`. It started as a zsh script and is now a shim over `workspan wt`, written in Rust. It wraps the common operations:
 
 ```bash
 wt clone git@github.com:user/repo.git   # bare clone + fetch setup
@@ -94,6 +95,7 @@ wt add feature/something                 # works with any branch name
 wt list                                  # show all worktrees for current repo
 wt remove feat-old                       # clean up
 wt go main                               # cd to a worktree (with fzf if no arg)
+wt cleanup                               # PR merged? remove worktree, branch and tmux window
 ```
 
 `wt clone` handles the bare clone, refspec config, and initial fetch in one command. `wt add` uses fzf to pick from remote branches when you don't specify one, so you can browse what's available.
@@ -102,110 +104,55 @@ The directory convention is predictable: `wt add my-feature` always creates `~/p
 
 Some repos don't benefit from this. My dotfiles and neovim config stay as regular clones. `wt` knows about these exceptions and clones them normally.
 
-## `tat`: tmux session per worktree
+## `tat`: one picker for every worktree
 
-I live in tmux. Each worktree gets its own tmux session, named after the directory. [`tat`](https://github.com/eduuh/dotfiles/blob/main/.bin/tmux/tat) (short for "tmux attach") uses zoxide's frecency data to find project directories and attaches or creates sessions for them.
+I live in tmux. Each repo gets a tmux session, and each worktree is a window in it. `workspan tat`, bound to <Kbd>prefix</Kbd> <Kbd>C-o</Kbd>, opens a popup over my repos and live sessions, sorted by how recently and how often I use them, with a git-status preview.
 
-The flow: press a keybinding, fzf pops up showing my projects sorted by how recently and frequently I've used them, pick one, and I'm in a tmux session with the cwd set to that worktree. Bare repo directories (the `.git` ones) are automatically skipped. They'd be useless to open.
+Pick one and I'm in. Type `repo/branch` and it creates that worktree and opens it. Paste a git URL and it clones it.
 
-This means switching between "main on tracker" and "feature branch on tracker" is the same gesture as switching between entirely different projects. There's no conceptual difference. They're all just directories with tmux sessions.
+This means switching between "main on tracker" and "feature branch on tracker" is the same gesture as switching between entirely different projects. There's no conceptual difference. They're all just directories with tmux windows.
 
-## `bn`: branch notes
+## Tasks: where the context lives
 
-This is the piece that makes it all work long-term. [`bn`](https://github.com/eduuh/dotfiles/blob/main/.bin/bn) (branch notes) keeps a markdown note per branch per repo:
-
-```
-~/projects/worktree/personal-notes/branch-notes/
-  branch-notes/
-    tracker/
-      main/note.md
-      write-blogs/note.md
-    dotfiles/
-      feat-termux-setup-fixes/note.md
-    bits-and-atoms/
-      drafts/note.md
-```
-
-Every note has YAML frontmatter (repo, branch, created date, status, machine, PR link, work item ID) and standard sections:
-
-```markdown
-## Goal
-Convert personal-notes to bare repo + worktree workflow
-
-## Todos
-- [x] Clone as bare repo
-- [x] Create worktrees
-- [ ] Update CI scripts
-
-## Blockers
-
-## Decisions
-- Using branch-notes worktree for note storage
-- Guard compdef calls for shells without compinit
-
-## Research
-```
-
-The commands feel natural:
+This is the piece that makes it all work long-term. It used to be a markdown note per branch. Now it's tasks. [`workspan`](https://github.com/eduuh/workspan) keeps one task list across every repo:
 
 ```bash
-bn add todo "Update CI scripts"
-bn add decision "Using Relay for GraphQL queries"
-bn add blocker "Need API schema update from backend team"
-bn --cat                    # print the current branch's note
-bn summary                  # dashboard across all branches
-bn todo                     # open todos across everything
+workspan task add "Update CI scripts"   # capture work the moment it shows up
+workspan task wip t12                   # mark what I'm on
+workspan task do t12                    # done the moment it's done
+workspan task doc t12                   # the long form: why, done-when, findings
+workspan next                           # ranked work across every project
 ```
 
-I use this constantly. When I come back to a branch after a week, `bn --cat` tells me exactly where I left off. When I'm in a Claude Code session, the AI reads the note at session start and tracks progress as we work.
+A task isn't tied to a branch. It can span two repos or outlive the branch it started on. Its doc holds what the old note's Goal, Decisions and Research sections did: why the work matters, what "done" means, what I found along the way.
 
-### Investigation files
-
-Sometimes a todo item turns into a proper investigation. Branch notes support investigation files, markdown docs saved alongside the note:
-
-```bash
-note_dir=$(bn --path)
-# Write findings to: $note_dir/telemetry-gaps.md
-```
-
-These are co-located with the branch note, so they travel with the context. When the branch is done and I close the note (`bn close`), the investigation files archive with it.
+When I come back to a worktree after a week, `workspan discover` tells me which task governs it and what's still open. `workspan diff` shows where the branch stands: diffstat, task state, commits ahead. In a Claude Code session the agent runs the same commands at session start and logs progress on the task as we work.
 
 ### Scripts per repo
 
-Each repo can have build scripts that live in the branch notes directory:
+`workspan build` runs a repo's build script from anywhere in the worktree. `workspan build deploy` runs the `deploy` one. Same idea for every repo, so I never remember which one uses `make` and which uses `yarn`.
 
-```bash
-bn build              # runs the default build script
-bn script new deploy  # create a new script
-bn script list        # see what's available
-```
-
-These run with the cwd set to the repo directory, so they work from anywhere. `bn refresh` fetches, pulls, and runs the build script. One command to get a worktree up to date.
-
-`bn refresh-all` does this for every main worktree in parallel. I run it at the start of each day.
+A daily `refresh-all` job fetches, fast-forwards and rebuilds my managed worktrees before I sit down. I don't run it by hand.
 
 ## The daily flow
 
-Morning starts with `bn refresh-all`. All main branches pull and rebuild in parallel. When I'm picking up a feature, `wt add feat/new-thing` creates the worktree, `tat` opens a tmux session for it, `bn` initializes a note, and I write the goal plus first todos.
+Morning starts with `workspan next`. The main worktrees are already fresh. When I'm picking up a feature, `wt add feat/new-thing` creates the worktree, `tat` opens it, and `workspan task add` captures the goal.
 
-**The piece that makes the rest work: I don't context-switch. I just switch tmux sessions.** The other branch is exactly where I left it. Same editor state, same terminal history, same uncommitted changes. When I switch back, `bn --cat` reminds me what I was doing.
+**The piece that makes the rest work: I don't context-switch. I just switch tmux sessions.** The other branch is exactly where I left it. Same editor state, same terminal history, same uncommitted changes. When I switch back, `workspan discover` reminds me what I was doing.
 
-End of day, `bn todo` shows me everything open across all branches. I update notes, check off what's done, add anything I discovered. When a branch is done: merge, `wt remove feat/new-thing`, `bn close`. Clean.
+End of day, `workspan task` shows me everything open. I check off what's done and add anything I discovered. When a branch is done: merge, then `wt cleanup`. It checks the PR merged and removes the worktree, the branch and the tmux window. Clean.
 
 ## The personal-notes repo
 
-My notes themselves use this workflow. `personal-notes` is a bare repo with four worktrees:
+My notes themselves use this workflow. `personal-notes` is a bare repo with three worktrees:
 
 | Worktree | Branch | Purpose |
 |----------|--------|---------|
 | main | `main` | Stow configs, general notes |
-| branch-notes | `branch-notes` | All branch notes across every repo |
 | youtube | `youtube` | Video content and scripts |
 | learning | `learning` | Learning notes and research |
 
-The `branch-notes` worktree is special. It's where `bn` reads and writes. Having it as a dedicated worktree means I can commit and push branch notes independently without touching the main content.
-
-`bn learn` is a recent addition. It creates structured learning notes with sections for resources, key concepts, questions, and practice exercises.
+Learning notes are plain markdown files in the `learning` worktree. No tool. Just files.
 
 ## What I'd do differently
 
@@ -213,7 +160,7 @@ The `branch-notes` worktree is special. It's where `bn` reads and writes. Having
 
 Fewer worktrees per repo. Early on I'd create one for every branch. Now I keep 2-3 active per repo and clean up aggressively. Disk space adds up fast when each worktree has its own `node_modules`.
 
-Branch notes from day one. I added `bn` later and wished I'd had it from the start. The notes tell me *why* I made a decision better than any commit history can.
+Write down the why from day one. I added notes later and wished I'd had them from the start. Today that's a task's doc. It tells me *why* I made a decision better than any commit history can.
 
 ## Is this for you?
 
