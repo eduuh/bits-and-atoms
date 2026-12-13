@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-13'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -34,13 +34,9 @@ My cluster runs on two nodes today, a bare metal AMD mini PC and an old Dell lap
 
 The AMD box sits at `10.10.0.200` and runs the control plane on its own. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
 
-The Dell took the ACEMAGIC's place. It runs the same Talos worker config the ACEMAGIC used, so it still shows up as `intel-w-acemagic`. Its built-in network port has no link, so it's on a USB Ethernet adapter, and OPNsense reserves `10.10.0.201` for it. The battery holds about 10% of its design capacity. That's no UPS. The house inverter backup is what protects it.
-
-The Glovary mini PC that hosted that VM still runs Proxmox. OPNsense and Home Assistant are VMs on it, and Pi-hole 2 is an LXC.
+The Dell took the ACEMAGIC's place and still shows up as `intel-w-acemagic`. OPNsense reserves `10.10.0.201` for it. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Dell's quirks, the Glovary Proxmox host, what each box cost and what the lab draws.
 
 The network isn't flat any more. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
-
-Idles at 50W total. The electricity bill barely notices.
 
 ## The operating system: Talos Linux
 
@@ -233,11 +229,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 ## Hardware roadmap
 
-The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
-
-I'd planned to swap the ACEMAGIC for an old Dell laptop with an 8th-gen Intel Core i7. The ACEMAGIC died before I got to it, and the Dell went in as the second node.
-
-![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
+The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. The spare SSDs waiting for the cluster are in [Homelab Hardware](/blog/homelab-hardware). There's also a 1TB drive earmarked for OS-level operations.
 
 Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
