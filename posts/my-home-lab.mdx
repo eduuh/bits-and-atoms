@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: a868ec0
+  homelab: f64dacf
 ---
 
 A homelab isn't just servers in a closet. It's a playground for learning, a quiet production environment for the stuff I actually use, and a way to keep my own data on my own machines. Here's the full tour.
@@ -115,7 +115,7 @@ For a while I had one node, so there was nowhere for the second replica to go. E
 
 I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
 
-Longhorn isn't the only StorageClass any more. `nfs-bulk` puts volumes on a 2 TB HDD in the Proxmox box, over NFS. It's one disk, unreplicated, and the Longhorn backups don't cover it. It's for files I can download again, never for databases. No app uses it yet.
+Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on a 2 TB HDD in the Proxmox box, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
 
 ## What I self-host
 
@@ -235,7 +235,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. The spare SSDs waiting for the cluster are in [Homelab Hardware](/blog/homelab-hardware). There's also a 1TB drive earmarked for OS-level operations.
 
-The 2 TB HDD behind `nfs-bulk` is a first step, but the media library is still on Longhorn. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
+The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Longhorn, and a nightly job moves anything already watched onto the HDD. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
 ## What's next
 
