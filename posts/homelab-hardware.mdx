@@ -127,7 +127,7 @@ ones. So an untrusted device can emit a frame tagged with the management VLAN, a
 the bridge will honour that tag without checking whether the port belongs to that
 VLAN.
 
-I had a segment that passed 18 isolation tests while this hole was open, because
+I had a segment that passed all 18 isolation tests I had then (the suite is 40 checks now) while this hole was open, because
 every test ran over a path that did not traverse the switch. A test that cannot see
 the thing it claims to verify is worse than no test. It manufactures confidence.
 

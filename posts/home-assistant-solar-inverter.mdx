@@ -256,6 +256,13 @@ A bare "battery at 30%" is not actionable. Hours-until-dark is.
 All three tiers share one notification id, so 50 → 30 → 20 replaces rather than
 stacking three stale messages.
 
+**Restarted mid-outage.** Thirty seconds after Home Assistant starts, once MQTT
+has reconnected, it compares the grid reading with its outage flag. If the grid
+is already gone, it sets the flag and tells me the outage is still going, with
+the battery level and hours left. If the grid came back while it was down, it
+clears the flag. Without this, a restart during an outage left it blind until
+the next transition.
+
 ## From watching to switching things off
 
 Three automations that notice things is still a system that only talks. The
