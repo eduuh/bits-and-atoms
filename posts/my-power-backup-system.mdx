@@ -1,36 +1,237 @@
 ---
-title: My Power BackUp System
+title: 'My Power System: From Backup to Primary Supply'
 slug: my-power-backup-system
 publishedAt: '2026-02-01'
+updatedAt: '2026-12-13'
 summary: >-
-  A deep dive into my home power backup solution, ensuring uninterrupted
-  electricity during outages.
+  A 3 kW hybrid inverter and a 5.12 kWh battery, bought to ride out power cuts.
+  Three years later the panels went up and it quietly became the primary supply,
+  with the grid as the fallback.
+image: /images/covers/my-power-backup-system.webp
+imageLight: /images/covers/my-power-backup-system.light.webp
 tags:
   - Infrastructure
   - Smart Home
-published: false
+published: true
 series:
-  title: Home Infrastructure
+  title: Home Power
   order: 1
 ---
 
-Living in an area with occasional power instability led me to design and implement a robust power backup system.
+<Callout type="info" title="Update, August 2026: the solar arrived, and it does most of the work now">
 
-## The Challenge
+This post was written when the inverter was running on grid charge with panels
+still hypothetical. They are installed, and the numbers below are no longer the
+interesting part of the system. Skip to
+[What actually happened](#what-actually-happened) for real production figures and
+what monitoring turned up.
 
-Frequent power cuts were disrupting my work and daily life. I needed a solution that could switch over instantly and sustain critical loads for extended periods.
+</Callout>
 
-## The Solution
+I live somewhere the power goes out a lot. Nothing dramatic, just often enough
+that it stopped being a story and became a scheduling problem.
 
-I opted for a hybrid inverter system coupled with LiFePO4 batteries. This setup offers:
-- **Instant Switchover:** Computers don't even blink.
-- **Long Cycle Life:** LiFePO4 batteries last for thousands of cycles.
-- **Solar Integration:** The inverter is ready for future solar panel addition.
+## What I needed
 
-## Components
+Two things. Switch over fast enough that nothing reboots, and carry the
+important loads long enough that I am not sitting in the dark waiting for mains.
 
-- **Inverter:** 5kW Hybrid Inverter
-- **Battery:** 5.12kWh LiFePO4 Battery Bank
-- **Protection:** Surge protection devices and proper fusing.
+<div className="dark:hidden">
 
-This system has been a game-changer, providing peace of mind and continuous uptime.
+![A house running on solar panels, an inverter and a battery, with the grid connected only as a dashed fallback](/images/power-house.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![A house running on solar panels, an inverter and a battery, with the grid connected only as a dashed fallback](/images/power-house.webp)
+
+</div>
+
+## What I bought
+
+| Part | What I fitted |
+|---|---|
+| Inverter | Growatt SPF 3000TL HVM-24 (3 kW hybrid, 24 V) |
+| Battery | 2 × SRNE SR-EOS02B-24, 5.12 kWh LiFePO4 in total |
+| Protection | Surge protection devices and fusing |
+
+Hybrid, because I wanted the option of panels later without replacing the
+inverter. LiFePO4 because the bank takes thousands of cycles. The switchover is
+fast enough that computers don't even blink.
+
+That was the system for three years, and it did the job it was bought for.
+
+## Four panels on a flat roof
+
+The short version: four panels, about 2.5 kW, sitting on two steel frames on a
+flat concrete roof. An installer did the roof. I did everything from the
+inverter inward.
+
+![Four solar panels on low steel frames on a flat concrete roof, in two pairs](/images/solar-array-2026.jpg)
+
+| Part | What it is |
+|---|---|
+| Panels | 4 × Jinko JKM625N-66HL4M-BDV, N-type, bifacial |
+| Array | 2.5 kW at standard test conditions |
+| Wiring | Two strings of two panels, in parallel |
+
+### Read the nameplate
+
+Every number below comes off the label on the back of one panel.
+
+![The nameplate on the back of a Jinko JKM625N-66HL4M-BDV panel](/images/solar-panel-nameplate.jpg)
+
+| | Front only (STC) | With rear gain (BNPI) |
+|---|---|---|
+| Max power | 625 W | 690 W |
+| Voltage at max power | 40.88 V | 40.88 V |
+| Current at max power | 15.29 A | 16.88 A |
+| Open-circuit voltage | 49.28 V | 49.26 V |
+| Short-circuit current | 16.14 A | 17.83 A |
+
+Each panel is 2382 × 1134 mm and weighs 32.4 kg. Four of them is about 130 kg
+and close to 11 m² of glass.
+
+The second column is the bifacial part. The back of the panel is glass too, and
+it makes power from light bouncing up off the roof. Jinko's 690 W figure
+assumes 135 W/m² hitting the rear. I have no idea what my concrete roof
+actually reflects. So I count the panel as 625 W and treat anything extra as
+weather.
+
+### Two strings of two
+
+<div className="dark:hidden">
+
+![Four panels as two pairs, each pair joined in series, the two strings merging into one cable to the inverter and battery](/images/solar-strings.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![Four panels as two pairs, each pair joined in series, the two strings merging into one cable to the inverter and battery](/images/solar-strings.webp)
+
+</div>
+
+The four panels are two strings of two, and the two strings meet in parallel
+before the inverter.
+
+| | One panel | One string (2 in series) | Array (2 strings in parallel) |
+|---|---|---|---|
+| Open-circuit voltage | 49.28 V | 98.6 V | 98.6 V |
+| Voltage at max power | 40.88 V | 81.8 V | 81.8 V |
+| Current at max power | 15.29 A | 15.29 A | 30.6 A |
+| Short-circuit current | 16.14 A | 16.14 A | 32.3 A |
+
+Two of each keeps the voltage under
+100 V, even with the panels open-circuit on a cold, bright morning when their
+voltage peaks.
+
+### The inverter side
+
+The Growatt is a 3 kW unit on a 24 V battery. The array is about 2.5 kW, so the
+panels never ask the inverter for more than it can take.
+
+Two settings do most of the work:
+
+- **Charger source: Solar only.** The battery charges from the roof and never
+  from mains. Utility exists purely to carry load when the battery is spent.
+- **Output: Solar/Battery/Utility.** The house runs on the panels first, then
+  the battery, and the grid only when both are out.
+
+The batteries talk to the inverter over CAN, so it reads the real state of
+charge from their BMS instead of guessing from voltage.
+
+## What actually happened
+
+The panels went up, and the system stopped being a backup that occasionally
+runs and became the thing that runs the house.
+
+Ten days of measured production, first half of August:
+
+| Day | Load | Solar | From grid |
+|---|---|---|---|
+| Aug 14 | 5.4 kWh | 6.4 kWh | **0** |
+| Aug 13 | 5.1 | 4.8 | **0** |
+| Aug 12 | 5.6 | 5.4 | **0** |
+| Aug 11 | 8.0 | 6.8 | **0** |
+| Aug 10 | 5.4 | 6.4 | **0** |
+| Aug 09 | 6.3 | 5.0 | 1.0 |
+| Aug 07 | 6.7 | 6.0 | 1.2 |
+| Aug 04 | 5.1 | 2.2 | 3.6 |
+| Aug 03 | 6.9 | 2.4 | 5.4 |
+| Aug 02 | 8.1 | 3.4 | 6.2 |
+
+Across those ten days: **about 63 kWh consumed, 49 kWh of it from the roof**.
+Solar covered a bit over three quarters of the house.
+
+The pattern is sharper than the average suggests. Five of the ten days drew
+**exactly nothing** from the grid. Not a little, zero. On the overcast run at the
+start of the month, production halved and the grid picked up the difference.
+With the charger on Solar only, that is why the grid column is zero so often.
+The house simply never needs it.
+
+Adding monitoring changed what I know, not just what I can see.
+
+The inverter talks to a Raspberry Pi over USB; that publishes to MQTT; Home
+Assistant consumes it. Fifty-nine entities, none of which I have to read
+manually. I wrote about the plumbing separately in
+[Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter).
+
+What it surfaced immediately: **I had been through a grid outage without
+noticing.** Not a flicker. An outage that ran long enough for the house to live
+entirely on solar and battery, while I sat working through it. The inverter had
+switched over silently, exactly as designed, and no part of the system had any
+way to tell me. The first thing that noticed was a dashboard I built for a
+different reason.
+
+That is a strange feeling. The system worked so well it hid its own use from me.
+It also means I had no idea how much margin I had left, which is a worse problem
+than the outage.
+
+<Callout type="gotcha" title="Zero grid draw does not mean the grid is up">
+
+I spent a while unable to tell these apart from the data alone. My inverter
+reports 0 V on its grid input both when mains is genuinely absent *and*,
+plausibly, when it simply is not drawing. Cumulative grid energy had been flat
+for five days, which is exactly what good solar looks like.
+
+The resolution was to go and look at a socket that is not on the inverter. Worth
+knowing if you are building alerting on top of inverter telemetry: a sensor
+reading zero is not the same as a condition being true, and your history may not
+disambiguate it.
+
+</Callout>
+
+The roof is the reliable part of this whole system. Everything I built to
+measure it has failed more often than four sheets of glass on a steel frame.
+[The Checks That Lied](/blog/checks-that-lied) is a list of those failures.
+
+<Callout type="info" title="Update, December 2026">
+
+The monitoring failed again, and bigger. Home Assistant has no inverter data
+from 12 September to 29 November. No load, no solar, no battery. The array was
+up there the whole time, presumably making power, and I can't show you any of
+it. The feed came back on 30 November. I haven't found out why it stopped.
+
+</Callout>
+
+## Runtime, and knowing when to stop
+
+The bank is 5.12 kWh, and the inverter cuts out at 15% state of charge. That
+leaves 5.12 kWh × 85% ≈ 4.35 kWh. At the house's overnight draw of roughly
+250 W, that is about seventeen hours from a full battery. Enough to sleep
+through an outage and be recharging by mid-morning.
+
+Knowing that number turned out to matter for something other than comfort. The
+homelab runs on this inverter, so a long enough outage does not gently degrade.
+It drops a running hypervisor cold.
+
+So the battery now has two jobs during an outage. Home Assistant sheds loads in
+the order I would give them up, the deep freezer last, and a watchdog on the
+hypervisor shuts the servers down gracefully at 20%, while there is still an
+hour of margin. An outage that ran **three days** is what made me build it. The
+shedding ladder and the guard are in
+[Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter).
+
+Three years ago this was a box that kept the lights on during cuts. It is now
+the primary supply, with the grid as the fallback. That is the inverse of what
+I designed, and I only found it out by measuring it.

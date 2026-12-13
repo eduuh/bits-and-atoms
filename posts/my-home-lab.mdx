@@ -2,7 +2,12 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-summary: A tour of my Kubernetes-based homelab running on Talos Linux with GitOps, self-hosted services, and full observability.
+updatedAt: '2026-12-13'
+summary: >-
+  A tour of my Kubernetes homelab on Talos Linux with GitOps and full
+  observability.
+image: /images/covers/my-home-lab.webp
+imageLight: /images/covers/my-home-lab.light.webp
 tags:
   - Self-Hosted
 published: true
@@ -10,6 +15,8 @@ pinned: true
 series:
   title: Home Lab
   order: 2
+repos:
+  homelab: f64dacf
 ---
 
 A homelab isn't just servers in a closet. It's a playground for learning, a quiet production environment for the stuff I actually use, and a way to keep my own data on my own machines. Here's the full tour.
@@ -18,34 +25,31 @@ For details on the physical machines, check out [Homelab Hardware](/blog/homelab
 
 ## The hardware
 
-My cluster runs on compact, power-efficient mini PCs:
+My cluster runs on two nodes today, a bare metal AMD mini PC and an old Dell laptop:
 
-| Node | Role | CPU | RAM | Purpose |
-|------|------|-----|-----|---------|
-| intel-c-firewall | Control Plane | 4 cores | 8 GB | Kubernetes API, etcd (no workloads) |
-| amd-w-minipc | Worker | 16 cores | 13 GB | Primary workloads |
-| intel-w-acemagic | Worker | 4 cores | 16 GB | Storage-heavy workloads |
+| Node | Role | CPU | RAM | Longhorn disk |
+|------|------|-----|-----|---------------|
+| amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
+| intel-w-acemagic (Dell laptop) | Worker | 8 threads (Core i7, 8th gen) | 23.1 GiB | 928 GiB |
 
-The `intel-c-firewall` node runs as a VM on Proxmox, hosted on a Glovary mini PC that also runs an OPNsense VM (firewall) and Pi-hole DNS. The other two nodes (`amd-w-minipc` and `intel-w-acemagic`) are bare metal mini PCs.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
 
-**Total resources:** 24 CPU cores, ~35 GB RAM, ~2.1 TB storage
+The Dell took the ACEMAGIC's place and still shows up as `intel-w-acemagic`. OPNsense reserves `10.10.0.201` for it. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Dell's quirks, the Glovary Proxmox host, what each box cost and what the lab draws.
 
-All nodes hang off an unmanaged switch. No VLANs, no fancy segmentation, just flat networking that works.
-
-Idles at 50W total. The electricity bill barely notices.
+The network isn't flat any more. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
 ## The operating system: Talos Linux
 
 Instead of a traditional Linux distribution, I run [Talos Linux](https://www.talos.dev/), an immutable, API-managed OS designed for Kubernetes.
 
-**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades roll out automatically without downtime.
+**Immutable, by design.** No SSH, no shell. The entire OS is read-only and managed via API. Minimal attack surface, only essential components. Configuration is defined in YAML and applied via `talosctl`. Upgrades are one `talosctl upgrade`. There's still only one control plane node, so upgrading it takes the API down while it reboots.
 
 That sounds annoying until you live with it. Then it's calm. Nothing to forget to patch, nothing to half-configure.
 
 Current versions:
-- Talos: v1.11.5
-- Kubernetes: v1.34.1
-- containerd: v2.1.5
+- Talos: v1.13.9
+- Kubernetes: v1.36.3
+- containerd: v2.2.7
 
 ## GitOps with Flux
 
@@ -53,16 +57,18 @@ Everything in my cluster is managed through Git. I use [Flux v2](https://fluxcd.
 
 1. All manifests live in a Git repository
 2. Flux watches the repo and automatically applies changes
-3. Secrets are encrypted with [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age), with some stored in [1Password](https://1password.com/)
+3. Secrets live in [1Password](https://1password.com/). The repo only declares an `ExternalSecret`, and [External Secrets](https://external-secrets.io/) with 1Password Connect pulls the value into the cluster. [SOPS](https://github.com/getsops/sops) + [age](https://github.com/FiloSottile/age) encrypts what can't come from 1Password: the Connect bootstrap credentials and the Talos and network configs
 
-<GitHubRepo repo="eduuh/kube-homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
+<GitHubRepo repo="eduuh/homelab" description="GitOps repository for my Kubernetes homelab: Talos Linux, Flux, and all the YAML" />
 
 ```
 cluster/
 ├── apps/           # Application deployments
-├── networking/     # Ingress, DNS, load balancing
-├── storage/        # Longhorn configuration
+├── networking/     # Ingress, load balancing
+├── storage/        # Longhorn and NFS bulk storage
 ├── cert-manager/   # TLS certificates
+├── external-secrets/ # 1Password Connect + External Secrets
+├── security/       # Network policies, security alerts
 ├── monitoring/     # Prometheus stack
 └── flux-system/    # Flux controllers
 ```
@@ -75,34 +81,41 @@ When I want to deploy something new, I commit YAML to the repo and push. Flux ha
 
 Since this is bare metal (no cloud load balancers), I use [MetalLB](https://metallb.universe.tf/) in Layer 2 mode to assign external IPs to services:
 
-- IP Pool: `10.0.0.53-10.0.0.60`
-- Ingress Controller: `10.0.0.54`
-- Pi-hole DNS: `10.0.0.55`
+- IP Pool: `10.10.0.53-10.10.0.60`
+- Ingress Controller: `10.10.0.54`
 
 ### Ingress: nginx
 
 All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingress-nginx/) running as a DaemonSet. Every service gets:
 
-- HTTPS with auto-provisioned Let's Encrypt certificates
+- HTTPS from one Let's Encrypt wildcard certificate, copied into each namespace by reflector
 - A subdomain under `*.eduuh.com`
 - Proper headers and timeouts for large file uploads
 
-### DNS: Pi-hole and CoreDNS
+### DNS: two Pi-holes, outside the cluster
 
-I run a split DNS setup:
+DNS doesn't run in the cluster. Two Pi-holes handle it: Pi-hole 1 on a Raspberry Pi (`10.10.0.105`), which also runs Solar Assistant, and Pi-hole 2 in an LXC on Proxmox (`10.10.0.106`). DHCP hands out Pi-hole 2 first.
+
+Both answer every `eduuh.com` name locally:
 
 ```
-Client → Pi-hole (10.0.0.55) → CoreDNS (10.0.0.53) for *.eduuh.com
-                             → Cloudflare (1.1.1.1) for public domains
+eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
+AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 ```
 
-Pi-hole blocks ads and tracking at the DNS level, while CoreDNS resolves internal services.
+The cluster doesn't face the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
+
+Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and External-DNS in the cluster for the internal names. Both came out in the August 2026 DNS rework. The wildcard on the Pi-holes does that job now.
 
 ## Storage: Longhorn
 
-My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage across the cluster, with 2-3 replicas of each volume spread over nodes, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
+My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-If a node dies, the data is still available on the others. Off-cluster backups are next on my list. I haven't spent enough time with Longhorn's recurring backup jobs yet.
+For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now the Dell is in, and the volumes are back to two healthy replicas. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+
+I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
+
+Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on a 2 TB HDD in the Proxmox box, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
 
 ## What I self-host
 
@@ -112,13 +125,14 @@ The usual suspects for a media setup:
 
 | Service | Role |
 |---------|------|
-| [Jellyfin](https://jellyfin.org/) | Streaming (open-source Plex alternative) |
+| [Jellyfin](https://jellyfin.org/) | Streaming (open-source Plex alternative), hardware transcoding on the AMD box's Radeon GPU |
 | [qBittorrent](https://www.qbittorrent.org/) | Torrent client with web UI |
+| [SABnzbd](https://sabnzbd.org/) | Usenet downloads |
 | [Sonarr](https://sonarr.tv/) | TV show automation |
 | [Radarr](https://radarr.video/) | Movie automation |
 | [Prowlarr](https://prowlarr.com/) | Indexer management |
 
-All services share a 200GB volume with organized directories:
+All services share a 400 GiB volume with organized directories:
 
 ```
 /media/
@@ -134,10 +148,12 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | Service | Role |
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (100GB library) |
-| [Nextcloud](https://nextcloud.com/) | File sync and collaboration |
-| [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | Bitwarden-compatible password manager |
 | [n8n](https://n8n.io/) | Workflow automation |
+| [OpenSEO](https://github.com/every-app/open-seo) | Self-hosted SEO tool, using the DataForSEO API |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
+| [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
+| [ntfy](https://ntfy.sh/) | Push notifications to my phone |
+| [Syncthing](https://syncthing.net/) | File sync between devices |
 
 ### Utilities
 
@@ -145,15 +161,16 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 |---------|------|
 | [Glance](https://github.com/glanceapp/glance) | Dashboard with service monitoring |
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
-| [Uptime Kuma](https://github.com/louislam/uptime-kuma) | Status monitoring |
+| [Excalidraw](https://excalidraw.com/) | Whiteboard sketches |
+| [draw.io](https://www.drawio.com/) | Diagrams |
 
 ### The dashboard
 
 Glance ties everything together:
 
-![Glance dashboard showing all homelab services](/images/Screenshot%202026-01-14%20at%2019.18.11.png)
+![Glance dashboard in December 2026, every application and media service reporting OK](/images/glance-home-2026-12.jpg)
 
-Service health, response times, grouped into Applications, Media, Monitoring, and Infrastructure. It's the first thing I check when something feels off.
+Service health and response times, grouped into Applications, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and both Pi-holes. It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -166,6 +183,8 @@ The [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/
 - AlertManager for notifications
 - Pre-configured dashboards for Kubernetes metrics
 
+![Grafana Cluster Overview in December 2026: 2 nodes ready, 90 pods running, 19 healthy volumes, CPU and memory by node](/images/grafana-cluster-overview-2026-12.png)
+
 ### Custom exporters
 
 The OPNsense exporter pulls metrics from the firewall: CPU, memory, interface traffic, WAN latency. Speedtest Tracker runs hourly internet checks and keeps the history.
@@ -177,18 +196,27 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Service | URL | Purpose |
 |---------|-----|---------|
 | Jellyfin | jellyfin.eduuh.com | Media streaming |
-| qBittorrent | qbittorrent.eduuh.com | Downloads |
+| qBittorrent | qbittorrent.eduuh.com | Torrent downloads |
+| SABnzbd | sabnzbd.eduuh.com | Usenet downloads |
 | Sonarr | sonarr.eduuh.com | TV automation |
 | Radarr | radarr.eduuh.com | Movie automation |
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Immich | images.eduuh.com | Photos |
-| Nextcloud | nextcloud.eduuh.com | Files |
-| Vaultwarden | bitwarden.eduuh.com | Passwords |
 | n8n | n8n.eduuh.com | Automation |
+| OpenSEO | seo.eduuh.com | SEO research |
 | Memos | memos.eduuh.com | Notes |
+| Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
+| ntfy | ntfy.eduuh.com | Self-hosted push server, not wired to any alerts yet |
+| Syncthing | sync.eduuh.com | File sync |
+| Excalidraw | draw.eduuh.com | Sketches |
+| draw.io | diagrams.eduuh.com | Diagrams |
+| IT-Tools | tools.eduuh.com | Developer utilities |
 | Glance | glance.eduuh.com | Dashboard |
 | Grafana | grafana.eduuh.com | Metrics |
-| Pi-hole | pihole.eduuh.com | DNS admin |
+| Prometheus | prometheus.eduuh.com | Metrics store |
+| Alertmanager | alertmanager.eduuh.com | Alerts |
+| Speedtest Tracker | speedtest.eduuh.com | Internet speed history |
+| Pi-hole | pihole.eduuh.com, pihole2.eduuh.com | DNS admin |
 | Longhorn | longhorn.eduuh.com | Storage UI |
 
 ## Lessons learned
@@ -205,19 +233,13 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 ## Hardware roadmap
 
-The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. I've also got two 4TB 2.5" SSDs sitting in a drawer for expanding cluster storage, plus a 1TB drive earmarked for OS-level operations.
+The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. The spare SSDs waiting for the cluster are in [Homelab Hardware](/blog/homelab-hardware). There's also a 1TB drive earmarked for OS-level operations.
 
-For Jellyfin, an old Dell laptop with an 8th-gen Intel Core i7 would be ideal. Plenty of compute for hardware transcoding. The plan is to swap it in for `intel-w-acemagic`, which has the lowest compute of the three nodes, and find a new role for the ACEMAGIC.
-
-![Dell laptop internals showing the motherboard, 42Wh battery, and upgrade potential](/images/20260114_192856.jpg)
-
-Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
+The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Longhorn, and a nightly job moves anything already watched onto the HDD. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
 ## What's next
 
-- Hardware transcoding for Jellyfin (Intel QuickSync)
 - Automated backups to off-site storage
-- Home Assistant for smart home integration
 - More n8n workflows
 
 ---

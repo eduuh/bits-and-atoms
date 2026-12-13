@@ -2,14 +2,21 @@
 title: Branch-Based Deployments with Private Staging on Cloudflare
 slug: cloudflare-staging-deployment
 publishedAt: '2026-01-14'
-updatedAt: '2026-01-28'
+updatedAt: '2026-12-13'
 summary: How I use Cloudflare Pages for deployments and Cloudflare Access to protect my staging environment with email OTP authentication.
+image: /images/covers/cloudflare-staging-deployment.webp
+imageLight: /images/covers/cloudflare-staging-deployment.light.webp
 tags:
   - Cloudflare
   - Self-Hosted
   - my-blog
 published: true
 changelog:
+  - version: "1.2"
+    date: "2026-12-13"
+    changes:
+      - "Now includes the API setup from the former \"Automating Cloudflare Pages with the API\" post"
+      - "Staging now maps to its branch with a CNAME to the branch alias"
   - version: "1.1"
     date: "2026-01-28"
     changes:
@@ -25,15 +32,11 @@ Deploying to production is easy. The hard part is having a staging environment t
 
 ## The problem
 
-Production lives at `eduuh.com`. Public, indexed by search engines. Staging lives at `staging.eduuh.com`, private, for poking at changes before they go live.
+Production lives at `eduuh.com`. Public, indexed by search engines. Staging lives at `staging.eduuh.com`, private, for poking at changes before they go live. `eduuh.com` should serve the `main` branch of `blog-2026`, and `staging.eduuh.com` should serve the `staging` branch.
 
 Cloudflare Pages handles the deployment, but both environments are public by default.<Footnote id={1}>Cloudflare Pages creates preview deployments for every branch and pull request, publicly accessible by default.</Footnote> I needed staging behind authentication without wiring anything into the app itself.
 
-## The stack
-
-Cloudflare Pages handles static site hosting and deployments. Cloudflare Access sits in front of staging as a Zero Trust auth layer. GitHub Actions runs the build. Email OTP keeps it password-free.
-
-## The deployment flow
+You can set all of this up through the dashboard but I don't know, I just didn't feel like clicking around. The API is right there.
 
 ```d2
 direction: right
@@ -80,6 +83,74 @@ Cloudflare.access -> Sites.stage: Email OTP
 ```
 
 The thing to notice: Cloudflare Access intercepts requests to `staging.eduuh.com` before they reach the site. No code changes. Authentication happens at the edge.
+
+## API token and permissions
+
+Grabbed an API token from [the Cloudflare dashboard](https://dash.cloudflare.com/profile/api-tokens). The GitHub Actions deployment token only needs `Cloudflare Pages: Edit`.
+
+For the setup below you need more: `Account > Account Settings > Read`, `Zone > DNS > Edit` for the CNAME records, `Access: Apps and Policies (Edit)`, and `Access: Organizations, Identity Providers, and Groups (Edit)`. Or use the "Edit Cloudflare Zero Trust" template and add DNS and Pages permissions on top.
+
+<Callout type="warning" title="Don't be that guy">
+  Keep the token out of git. I stuck mine in `.env` and added it to `.gitignore`.
+</Callout>
+
+## Adding the domains
+
+Attaching custom domains to a Pages project:
+
+```bash
+# Root domain
+curl -X POST \
+  "https://api.cloudflare.com/client/v4/accounts/{account_id}/pages/projects/blog-2026/domains" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  --data '{"name":"eduuh.com"}'
+
+# Staging subdomain
+curl -X POST \
+  "https://api.cloudflare.com/client/v4/accounts/{account_id}/pages/projects/blog-2026/domains" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  --data '{"name":"staging.eduuh.com"}'
+```
+
+## Making staging actually point to staging
+
+Here's where I got stuck. Both domains were now attached, but both were serving `main`. Not what you want from a staging URL.
+
+By default, Pages custom domains point at the production branch. Adding a domain doesn't point it at a specific branch. The branch comes from DNS. Point the `staging` CNAME at the branch alias, `staging.blog-2026-290.pages.dev`, instead of the project's `pages.dev` address. The branch alias tracks the latest deployment on that branch.
+
+## DNS
+
+My domain's already on Cloudflare, so I set up the DNS records via API too:
+
+```bash
+# Root domain -> production
+curl -X POST \
+  "https://api.cloudflare.com/client/v4/zones/{zone_id}/dns_records" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "type": "CNAME",
+    "name": "@",
+    "content": "blog-2026-290.pages.dev",
+    "proxied": true
+  }'
+
+# Staging -> staging branch alias
+curl -X POST \
+  "https://api.cloudflare.com/client/v4/zones/{zone_id}/dns_records" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "type": "CNAME",
+    "name": "staging",
+    "content": "staging.blog-2026-290.pages.dev",
+    "proxied": true
+  }'
+```
+
+Keep `proxied: true`. An unproxied record, or DNS outside Cloudflare, sends the custom domain to production. The `staging` branch also needs one successful deployment before the alias exists.
 
 ## GitHub Actions workflow
 
@@ -136,9 +207,7 @@ jobs:
           command: pages deploy out --project-name=${{ vars.CLOUDFLARE_PROJECT_NAME }} --branch=${{ steps.env.outputs.branch }}
 ```
 
-Cloudflare Pages automatically maps:
-- `main` branch → production (`eduuh.com`)
-- `staging` branch → staging (`staging.eduuh.com`)
+Push to `main`, production updates. Push to `staging`, staging updates.
 
 ## Setting up Cloudflare Access
 
@@ -148,9 +217,17 @@ Cloudflare Access sits in front of the staging domain and requires auth before a
 
 In the Cloudflare Zero Trust dashboard, go to `Access` → `Applications`, create a `Self-hosted` application, and set the domain to `staging.eduuh.com`.
 
-### 2. Configure identity provider
+### 2. Configure one-time PIN
 
 For simplicity, I use one-time PIN (email OTP). Go to `Settings` → `Authentication` and add `One-time PIN` as a login method. No external OAuth setup required.
+
+Visit `staging.eduuh.com` and Cloudflare Access intercepts. Here's what the auth page looks like:
+
+![Cloudflare Access login page](/images/Screenshot%202026-01-15%20at%2009.38.53.png)
+
+After entering your email, you receive an OTP code. Enter it and you're in for 24 hours.
+
+![Cloudflare Access OTP email](/images/Screenshot%202026-01-15%20at%2009.38.34.png)
 
 ### 3. Create an Access policy
 
@@ -184,9 +261,9 @@ This allows anyone with a Gmail address to request access. You can restrict it f
 }
 ```
 
-## Automating Access configuration
+### 4. The same thing through the API
 
-The dashboard works, but I'd rather script it. Here's the API version:
+The dashboard works, but I'd rather script it:
 
 ```bash
 # Set your credentials
@@ -218,20 +295,6 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/access/ap
   }'
 ```
 
-## DNS configuration
-
-By default, Pages custom domains point at the production branch. To make `staging.eduuh.com` serve the staging branch, update the DNS CNAME:
-
-```bash
-# Update DNS to point to staging branch alias
-curl -X PATCH "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records/$RECORD_ID" \
-  -H "Authorization: Bearer $CF_TOKEN" \
-  -H "Content-Type: application/json" \
-  --data '{"content":"staging.blog-2026-290.pages.dev"}'
-```
-
-The branch alias (`staging.your-project.pages.dev`) tracks the latest deployment on that branch.
-
 ## Protecting all preview URLs
 
 Pages generates a unique URL for each deployment (`9fad24de.blog-2026-290.pages.dev`, that kind of thing). To gate all of them, create a wildcard Access application:
@@ -251,40 +314,13 @@ curl -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/access/a
   }'
 ```
 
-This protects:
-- `staging.blog-2026-290.pages.dev` (branch alias)
-- `9fad24de.blog-2026-290.pages.dev` (specific deployments)
-- Any future preview URLs
-
-## The flow
-
-1. Push to `main` → deploys to production (public)
-2. Push to `staging` → deploys to staging (protected)
-3. Visit `staging.eduuh.com` → Cloudflare Access intercepts
-4. Enter email → OTP code lands in your inbox
-5. Enter code → access granted for 24 hours
-
-Here's what the auth page looks like:
-
-![Cloudflare Access login page](/images/Screenshot%202026-01-15%20at%2009.38.53.png)
-
-After entering your email, you receive an OTP code:
-
-![Cloudflare Access OTP email](/images/Screenshot%202026-01-15%20at%2009.38.34.png)
-
-## API token permissions
-
-The GitHub Actions deployment token only needs `Cloudflare Pages: Edit`.
-
-For managing Access and DNS via API you need three more: `Access: Apps and Policies (Edit)`, `Access: Organizations, Identity Providers, and Groups (Edit)`, and `Zone: DNS (Edit)` for the CNAME updates.
-
-Or use the "Edit Cloudflare Zero Trust" template and add DNS permissions on top.
+This protects the branch alias (`staging.blog-2026-290.pages.dev`), specific deployments (`9fad24de.blog-2026-290.pages.dev`) and any future preview URLs.
 
 ## Gotchas
 
 **Empty policies block everyone, silently.** If your Access app has no policies, the login page still appears but authentication fails with no obvious clue why. Always create at least one allow policy.
 
-The identity provider has to be linked on the app, not just configured globally. Add it to `allowed_idps` or OTP won't work even when it looks set up. Token permissions are granular too: a Pages deployment token can't manage Access, so separate tokens per purpose. And custom domains default to production. Adding a custom domain via the Pages API doesn't automatically point it to a specific branch; update the DNS CNAME to the branch alias.
+The identity provider has to be linked on the app, not just configured globally. Add it to `allowed_idps` or OTP won't work even when it looks set up. Token permissions are granular too: a Pages deployment token can't manage Access, so separate tokens per purpose. And custom domains default to production. The CNAME to the branch alias is what moves staging off `main`.
 
 ## Cost
 
@@ -293,17 +329,13 @@ The whole setup is free:
 - Cloudflare Access, free for up to 50 users
 - GitHub Actions, free for public repos
 
-## What's next
-
-A few things I want to add: service tokens for CI to hit staging without email auth, bypass rules for health check endpoints, and Terraform for the Access config as code.
-
-The final shape:
-
 | URL | Branch | Protected |
 |-----|--------|-----------|
 | `eduuh.com` | main | Public |
 | `staging.eduuh.com` | staging | Access (email OTP) |
 | `*.blog-2026-290.pages.dev` | all previews | Access (wildcard) |
+
+Next I want service tokens for CI to hit staging without email auth, bypass rules for health check endpoints, and Terraform for the Access config.
 
 ---
 

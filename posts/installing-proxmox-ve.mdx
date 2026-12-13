@@ -5,6 +5,7 @@ publishedAt: '2026-04-18'
 summary: >-
   Walking through how I installed Proxmox VE on my Glovary mini PC, the hypervisor
   hosting my Kubernetes control plane and OPNsense firewall.
+image: /images/installing-proxmox-ve/cover.webp
 tags:
   - Self-Hosted
   - Virtualization
@@ -14,6 +15,8 @@ status: draft
 series:
   title: Home Lab
   order: 3
+repos:
+  homelab: ed1bef4
 ---
 
 The [Glovary mini PC](/blog/homelab-hardware) in my cluster does double duty: it runs OPNsense as my firewall and hosts a VM that acts as the Kubernetes control plane. Running two unrelated workloads on one box only works because of a hypervisor. And for that, I reach for Proxmox VE.
@@ -242,4 +245,4 @@ The point of this setup is that the firewall and the control plane are completel
 
 Next post in the series: [installing OPNsense as a VM on Proxmox](/blog). The firewall setup that sits between the internet and everything else.
 
-If you want the full picture of how this all fits together, check out [My Home Lab](/blog/my-home-lab) for the software stack and [the GitOps repo](https://github.com/eduuh/kube-homelab) that runs on top of it.
+If you want the full picture of how this all fits together, check out [My Home Lab](/blog/my-home-lab) for the software stack and [the GitOps repo](https://github.com/eduuh/homelab) that runs on top of it.

@@ -2,9 +2,11 @@
 title: 'Git Worktrees and Bare Repos: Parallel Branches Without the Pain'
 slug: git-worktrees-bare-repos
 publishedAt: '2026-03-12'
+updatedAt: '2026-12-12'
 summary: >-
   How I use bare git repos and worktrees to work on multiple branches
   simultaneously without stashing, switching, or losing context.
+image: /images/git-worktrees-bare-repos/cover.webp
 tags:
   - Git
   - Developer Workflow
@@ -13,6 +15,9 @@ published: false
 series:
   title: Developer Workflow
   order: 1
+repos:
+  dotfiles: d813aa8
+  workspan: d77a7a8
 ---
 
 Every developer has been here: you're deep in a feature branch, files open everywhere, half-written code in progress. And someone pings you about a bug on main. Now you're stashing changes, switching branches, waiting for your dev server to restart, fixing the bug, switching back, popping the stash, and hoping nothing broke.
@@ -63,25 +68,21 @@ A bare clone has no working directory. Just the git database. It becomes a clean
 ~/projects/
 ├── bare/
 │   ├── bits-and-atoms.git      # bare repo (git objects only)
-│   ├── kube-homelab.git
-│   └── personal-notes.git
+│   └── kube-homelab.git
 └── worktree/
     ├── bits-and-atoms/
     │   ├── main/               # worktree → main branch
     │   ├── drafts/             # worktree → drafts branch
     │   └── write-blogs-session/  # worktree → this post
-    ├── kube-homelab/
-    │   └── main/
-    └── personal-notes/
-        ├── main/
-        └── learning/
+    └── kube-homelab/
+        └── main/
 ```
 
 The bare repo is the source of truth. Worktrees are lightweight checkouts that share it. I can have `main`, `drafts`, and a feature branch all open in separate terminal tabs or editor windows. Each with their own file state, their own dev servers, their own everything.
 
 ## The `wt` Script
 
-I wrote a small wrapper around `git worktree` to handle the conventions:
+I wrote a small wrapper around `git worktree` to handle the conventions. It started as a shell script. Today `wt` is a shim over `workspan wt`, part of [workspan](https://github.com/eduuh/workspan):
 
 ```bash
 # Clone a new repo as bare
@@ -108,12 +109,12 @@ wt go bits-and-atoms/drafts
 wt remove bits-and-atoms/feature-new-thing
 ```
 
-The script handles a few things that raw `git worktree` doesn't:
+`wt` handles a few things that raw `git worktree` doesn't:
 
 - **Directory conventions.** Bare repos go in `~/projects/bare/`, worktrees in `~/projects/worktree/repo/branch/`. Branch names get sanitized. `feature/new-thing` becomes `feature-new-thing` as a directory.
 - **Auto-setup on clone.** `wt clone` creates the bare repo, configures remote fetch refs, and checks out the default branch as the first worktree.
 - **Interactive selection.** Running `wt add` without arguments opens fzf with all available branches.
-- **Cleanup.** `wt remove` handles the git worktree removal and cleans up empty directories.
+- **Cleanup.** `wt remove` takes `repo/worktree`, checks that the PR is merged, then removes the worktree and its branch. `--force` skips the check.
 
 ## Daily Workflow
 
@@ -121,7 +122,7 @@ My typical day looks like this:
 
 **Morning:** I open my terminal, `cd` into whatever worktree I'm working on. Main is always there if I need to check something. Other branches are right next door.
 
-**Bug comes in:** `wt add fix/urgent-bug`. I'm in a fresh checkout in seconds. Fix it, commit, push, delete the worktree. My feature branch never noticed.
+**Bug comes in:** `wt add fix/urgent-bug`. I'm in a fresh checkout in seconds. Fix it, commit, push, merge the PR, delete the worktree. My feature branch never noticed.
 
 **Code review:** `wt add coworkers-branch`. I can run their code locally while my own work stays untouched.
 
@@ -129,16 +130,16 @@ My typical day looks like this:
 
 ## Pairing with tmux
 
-Each worktree gets its own tmux session via [tat](https://github.com/eduuh/dotfiles), my session manager. When I switch context, I'm switching tmux sessions. That means switching entire terminal environments, not just branches.
+Each repo gets a tmux session and each worktree is a window in it. [`workspan tat`](https://github.com/eduuh/workspan/blob/main/crates/bn-cli/src/tat.rs) is my picker, bound to <Kbd>prefix</Kbd> <Kbd>C-o</Kbd>. When I switch context, I'm switching windows. That means switching entire terminal environments, not just branches.
 
 ```bash
 # Jump to a project (uses zoxide frecency)
-tat
-# → fzf picker of projects and worktrees
-# → attaches or creates a tmux session for the selected directory
+workspan tat
+# → fzf picker of repos and live tmux sessions
+# → a bare repo opens a second picker for its worktrees
 ```
 
-The tmux session name matches the directory, so I always know which branch I'm in just by looking at the status bar.
+The session is named after the repo and the window after the branch. One look at the status bar and I know where I am.
 
 ## What I Wish I Knew Earlier
 
@@ -148,7 +149,7 @@ The tmux session name matches the directory, so I always know which branch I'm i
 
 **Some tools don't understand worktrees.** Most modern editors handle them fine, but occasionally a tool will get confused by the `.git` file (a pointer to the bare repo) instead of a `.git` directory. This has gotten better over the years.
 
-**Fetch refs need configuration.** A bare clone doesn't fetch remote branches by default. The `wt` script handles this with:
+**Fetch refs need configuration.** A bare clone doesn't fetch remote branches by default. `wt clone` handles this with:
 
 ```bash
 git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"

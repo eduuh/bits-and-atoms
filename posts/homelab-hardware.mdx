@@ -2,34 +2,44 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-summary: A look at the mini PCs powering my Kubernetes homelab. Three compact, power-efficient machines running 24/7.
+updatedAt: '2026-12-13'
+summary: >-
+  The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
+  is left of them now.
+image: /images/covers/homelab-hardware.webp
+imageLight: /images/covers/homelab-hardware.light.webp
 tags:
   - Self-Hosted
 published: true
 series:
   title: Home Lab
   order: 1
+repos:
+  homelab: a868ec0
 ---
 
-Before diving into software and services, let's talk hardware. My homelab runs on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
+Before diving into software and services, let's talk hardware. My homelab started on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
 
-## The firewall and control plane: Glovary
+## The firewall and Proxmox host: Glovary
 
 ![Glovary back panel with 4 ethernet ports](/images/Screenshot%202026-01-13%20at%2023.59.48.png)
 
 ![Glovary front panel](/images/Screenshot%202026-01-14%20at%2000.00.18.png)
 
-This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. On the same box, I run Proxmox to host a VM that acts as the Kubernetes control plane (`intel-c-firewall`).
+This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC. It used to host the Kubernetes control plane VM (`intel-c-firewall`) too. That VM is gone.
 
 **Specs:**
 - CPU: Intel N100 (4 cores)
 - RAM: 8 GB
-- Storage: 128 GB NVMe
+- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for the Longhorn backups), plus a 2 TB SATA HDD for bulk files
 - Network: 4x 2.5GbE Intel i226-V
+- Cost: 42,000 KSH
 
-The N100 handles firewall duties and the Kubernetes API server with headroom to spare.
+The N100 handled firewall duties and the Kubernetes API server with headroom to spare. The API server VM is gone now.
 
-## The primary worker: AMD mini PC
+The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox exports it over NFS to the cluster. It's one disk with no replica and no backup, so it only gets files I can download again.
+
+## The cluster node: AMD mini PC
 
 ![AMD mini PC](/images/Screenshot%202026-01-14%20at%2001.20.23.png)
 
@@ -37,64 +47,120 @@ The N100 handles firewall duties and the Kubernetes API server with headroom to 
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it carries most of the application workloads.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is the Dell laptop, a worker.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
-- RAM: 13 GB
+- RAM: 12.5 GiB
 - Storage: ~1 TB
 - Network: 2.5GbE
+- Cost: 40,000 KSH
 
 The 2.5GbE port matters. Storage traffic between nodes saturates gigabit easily.
 
-## The storage worker: ACEMAGIC
+## The storage worker that died: ACEMAGIC
 
 ![ACEMAGIC mini PC with display](/images/Screenshot%202026-01-14%20at%2001.18.46.png)
 
-The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and temperatures. It handles the storage-heavy workloads.
+The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and temperatures. It handled the storage-heavy workloads until it died in September 2026.
 
 **Specs:**
 - CPU: Intel (4 cores)
 - RAM: 16 GB
 - Storage: ~1 TB
 - Network: 2.5GbE
+- Cost: 25,000 KSH
 
-The extra RAM is useful for Longhorn caching and storage operations.
+The extra RAM was useful for Longhorn caching and storage operations.
 
 ## Why mini PCs?
 
-**The whole cluster idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And a shelf of mini PCs is a fraction of enterprise hardware for the same aggregate compute.
+**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And mini PCs cost a fraction of enterprise hardware for the same aggregate compute.
 
 ## Network topology
 
-All three nodes connect to a 5-port 2.5GbE unmanaged switch. The Glovary firewall handles routing between VLANs and provides internet access. For WiFi, I use 2 Google Nest WiFi Pro units in bridge mode, connected to the switch.
+Rewritten August 2026. The original version of this section described three nodes
+on a flat network, an unmanaged switch, and no segmentation at all. With the cluster
+down to one node back then, the network turned into the interesting part of the lab.
+
+The Glovary's four NICs are what make this work on one box. Proxmox passes one
+through to OPNsense for WAN. One carries TRUSTED and the IOT VLAN. One is
+OFFICE's own port.
 
 ```
-Internet → Glovary (OPNsense) → Managed Switch → Worker Nodes
-                ↓
-         Proxmox VM (Control Plane)
+Internet
+   │
+ISP ONT (Huawei HG8145V6, ISP-managed over TR-069)
+   │
+Glovary ── nic1 → PCI passthrough → OPNsense WAN
+   ├────── nic0 → OPNsense OFFICE 10.20.0.0/24
+   │
+   └────── nic2 → vmbr0 ─┬─ OPNsense LAN   10.10.0.1/24   TRUSTED
+                         ├─ Proxmox        10.10.0.2
+                         ├─ Pi-hole LXC    10.10.0.106
+                         │
+                         └─ VLAN 30 tagged → MikroTik hEX RB750Gr3
+                                              │
+                                              └─ IOT 10.30.0.1/24
 ```
+
+Three segments:
+
+| Segment | Subnet | What lives there |
+|---|---|---|
+| TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, both Pi-holes, the cluster |
+| IOT | `10.30.0.0/24` | Anything I do not trust |
+| OFFICE | `10.20.0.0/24` | The office |
+
+OFFICE started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE now reach each other. OFFICE still can't reach IOT or the firewall itself, and its DNS still goes only to the two Pi-holes.
+
+IOT is a black box on purpose. Devices get internet, plus DNS from the two Pi-holes,
+and nothing else: no route to the rest of TRUSTED and no access to the firewall's
+management interfaces. The hEX's IoT ports only accept untagged frames, so a device
+can't tag its way onto another VLAN.
+
+The 2.5GbE unmanaged switch is still there and still fine. It carries VLAN-tagged
+frames between the Glovary and the MikroTik without caring what the tags mean,
+which is all an access-layer switch has to do.
+
+<Callout type="gotcha" title="Two defaults that quietly undo VLAN segmentation">
+
+RouterOS ships bridge ports with `ingress-filtering=no` and `frame-types=admit-all`.
+A PVID only decides what happens to *untagged* frames. It says nothing about tagged
+ones. So an untrusted device can emit a frame tagged with the management VLAN, and
+the bridge will honour that tag without checking whether the port belongs to that
+VLAN.
+
+I had a segment that passed all 18 isolation tests I had then (the suite is 40 checks now) while this hole was open, because
+every test ran over a path that did not traverse the switch. A test that cannot see
+the thing it claims to verify is worse than no test. It manufactures confidence.
+
+</Callout>
 
 ## Power consumption
 
 Measured at the wall with a smart plug:
 - Idle: ~50W total
-- Under load: ~80-100W
+- Under load: 80 to 100W
 
-Roughly 36 kWh per month at idle. That's lost in the noise of normal household usage, and a fraction of what a traditional rack server would pull.
+Roughly 36 kWh per month at idle. At 26 KSH a unit that's about 936 KSH a month to
+run the whole cluster around the clock. Lost in the noise of a normal household bill,
+and a fraction of what a rack server would pull.
 
 ## The shopping list
 
-Here's the full hardware stack:
-
-- Glovary mini PC (firewall + control plane host)
-- AMD mini PC (primary worker)
-- ACEMAGIC mini PC (storage worker)
-- 2x Samsung 980 NVMe (1 TB each)
-- 5-port 2.5GbE unmanaged switch
-- 40Gbps patch ethernet cables
-- 2x 75ft Cat 8 ethernet cables
-- 2x Google Nest WiFi Pro (second hand)
+| Component | Cost (KSH) |
+|-----------|-----------|
+| Glovary mini PC (firewall + Proxmox host) | 42,000 |
+| AMD mini PC (control plane) | 40,000 |
+| ACEMAGIC mini PC (worker, now dead) | 25,000 |
+| 2x Samsung 980 NVMe (1 TB each) | 26,000 |
+| 5-port 2.5GbE unmanaged switch | 6,500 |
+| 40Gbps patch ethernet cables | 2,210 |
+| 2x 75ft Cat 8 ethernet cables | 5,200 |
+| 2x Google Nest WiFi Pro (second hand) | 15,000 |
+| Shipping (all items) | 12,000 |
+| **Total** | **173,910** |
 
 Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Prometheus, every self-hosted app) is open source and free.
 
@@ -102,20 +168,33 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 
 ## What I'd change
 
-**More RAM on the control plane.** 8 GB works today, 16 GB would breathe easier as services pile up. Matching NICs would simplify the mental model: consistent 2.5GbE across every node. NVMe everywhere too. A couple of boxes still run SATA SSDs, and etcd plus database workloads notice the difference.
+**More RAM on the Glovary.** 8 GB works today, 16 GB would breathe easier as services pile up. Matching NICs would simplify the mental model: consistent 2.5GbE across every node. NVMe everywhere too. A couple of boxes still run SATA SSDs, and etcd plus database workloads notice the difference.
 
 ## Next steps
 
-I have an old Dell laptop (Intel Core i7, 8th gen) that would be great for Jellyfin transcoding. The plan is to fold it into the cluster and find a new role for the ACEMAGIC.
+<Callout type="info" title="Written January 2026: here is how it actually went">
 
-![Dell laptop internals ready for homelab duty](/images/20260114_192856.jpg)
+The ACEMAGIC did not get repurposed. It died. The Dell laptop sat in a drawer,
+unassigned, until it took the ACEMAGIC's place as the second node.
+
+It runs the same Talos worker config the ACEMAGIC used, so it still goes by
+`intel-w-acemagic`. The built-in network port has no link, so it's on a USB Ethernet
+adapter. The battery holds about 10% of its design capacity. That's no UPS. The
+house inverter backup is what protects it.
+
+Worth leaving in as a reminder that "next steps" in a homelab post are a wish list,
+not a roadmap.
+
+</Callout>
+
+![The Dell laptop that became the second node](/images/20260114_192856.jpg)
 
 ## Future expansion
 
-**Each node has room for one more 4TB SSD.** The AMD mini PC, the Dell laptop, and the Glovary firewall all have a free slot. That's 12TB of expansion without adding any new boxes. More disk on the hardware I already own, rather than more hardware.
+**More disk before more boxes.** The 2 TB HDD in the Glovary was the first step. I also have two 4TB 2.5" SSDs in a drawer.
 
-The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the two Samsung 980 NVMe drives cover what I need.
+The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the NVMe drives cover what I need.
 
-The plan: max out what the existing nodes can hold before looking at a dedicated NAS. 12TB of headroom should get me a long way.
+The plan: max out what the existing machines can hold before looking at a dedicated NAS.
 
-For the software side, see [My Home Lab](/blog/my-home-lab) and [the GitOps repo](https://github.com/eduuh/kube-homelab) running on top of it.
+[My Home Lab](/blog/my-home-lab) covers the software stack that runs on this hardware. [The repo](https://github.com/eduuh/homelab) holds both the Kubernetes manifests and the network configuration.

@@ -47,8 +47,15 @@ changelog:                            # Optional - version history
     date: '2026-02-01'
     changes:
       - Updated section on X
+repos:                                # Optional - repos this post documents
+  workspan: 1a2b3c4                   #   repo name: commit the post was last checked against
 ---
 ```
+
+A post with `repos:` is the documentation of that repo: its README links here
+instead of repeating it. `workspan blog stale` lists posts whose repo has moved
+on since the recorded commit; after refreshing one, `workspan blog mark <slug>`
+re-stamps it.
 
 ## Topic Frontmatter
 
