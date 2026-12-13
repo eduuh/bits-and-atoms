@@ -25,6 +25,9 @@ changelog:
       - "The post said Home Assistant could read everything about the power system and change none of it, with Solar Assistant's `Allow setting changes` left off. I turned that on later for grid assist."
       - "The deep freezer was switched off on a schedule from 03:00 to 07:00, riding its thermal mass."
       - "Load shedding switched the deep freezer off last, at 25% battery. Nothing switches it off now."
+      - "The Home Assistant VM had 4 GB assigned with a 2 GB balloon floor, so it gave memory back when idle."
+      - "Solar Assistant's `Allow setting changes` stayed off at first, so the worst a bad automation could do was draw a misleading graph."
+      - "The Pi had no SSH key for my config-backup script, so the script could not reach it at all."
 ---
 
 I have had solar for a while and Home Assistant for about a day. The interesting
@@ -32,7 +35,7 @@ part was not installing either one. It was getting them to talk, and deciding
 how much authority to hand over when they did.
 
 The end state: 59 entities, live inverter telemetry, and a Home Assistant that
-could read everything about my power system and change none of it.
+reads everything about my power system and changes one setting on purpose.
 
 ![Home Assistant showing the Growatt inverter with live sensor values](/images/ha-growatt-device.jpg)
 
@@ -45,7 +48,7 @@ Growatt SPF/SPE inverter
 Raspberry Pi 5 — Solar Assistant
         │  MQTT over the trusted VLAN
         ▼
-Home Assistant OS — Proxmox VM, 4 GB, Zigbee stick passed through
+Home Assistant OS — Proxmox VM, 2 GB, Zigbee stick passed through
 ```
 
 Solar Assistant is the part doing the hard work. It speaks the inverter's serial
@@ -55,15 +58,9 @@ split clear mattered later.
 Home Assistant runs as a VM. HAOS wants the whole appliance, Supervisor and
 add-ons and its own update mechanism, and a container cannot give it that. On an
 8 GB box
-already running a firewall VM and a Pi-hole container, that meant memory
-ballooning: 4 GB assigned, 2 GB floor, so it gives memory back when it is idle.
-
-<Callout type="info" title="Update, December 2026">
-
-The VM now has a flat 2 GB with ballooning off. The current setup is in
+already running a firewall VM and a Pi-hole container, it gets a flat 2 GB with
+ballooning off. The rest of the VM setup is in
 [Home Assistant on a Segmented Network](/blog/home-assistant-network).
-
-</Callout>
 
 ## MQTT, and a form that ate my input
 
@@ -122,23 +119,22 @@ every entity by itself. Fifty-nine of them, two devices, zero YAML.
 
 ![Home Assistant integrations page with MQTT configured](/images/ha-integrations.jpg)
 
-## Read-only, on purpose
+## Writes, on purpose
 
 Solar Assistant has a setting called **Allow setting changes**. Turn it on and
 Home Assistant can write to the inverter: charge priority, voltage limits,
 output source.
 
-I left it off.
+It's on, for one job I actually wanted: switching the output source priority
+when the house pulls hard. That's in
+[Letting the Grid Carry the Washing Machine](/blog/inverter-grid-assist).
+Nothing else in my automations writes to the inverter.
 
 The reasoning is about failure modes, not trust. An automation bug that turns a
 light on at the wrong hour is an annoyance. An automation bug that changes the
 charge profile on a lithium battery bank is a different category of problem, and
-the blast radius is a room full of cells. Read-only means the worst thing a bad
-automation can do is draw a misleading graph.
-
-Later I did turn it on, for one automation I actually wanted. That's in
-[Letting the Grid Carry the Washing Machine](/blog/inverter-grid-assist).
-Starting from "everything is writable" and narrowing is the harder direction.
+the blast radius is a room full of cells. Starting from "everything is writable"
+and narrowing is the harder direction.
 
 ## The energy dashboard
 
@@ -389,9 +385,8 @@ stay off.
 
 <Callout type="info" title="Still on the list">
 
-The Pi is the one machine my config-backup script cannot reach, because there is
-no SSH key on it yet. So none of this MQTT configuration is captured in my
-snapshots. Everything above exists in exactly one place, on a Pi 5 I have not
+My config-backup script reaches the Pi for Pi-hole, but it captures nothing from
+Solar Assistant. So none of this MQTT configuration is in my snapshots. Everything above exists in exactly one place, on a Pi 5 I have not
 backed up.
 
 That is the next job, and it is more urgent than anything else in this post.

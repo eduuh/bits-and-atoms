@@ -25,6 +25,12 @@ changelog:
       - "The second node was an old Dell laptop, `intel-w-acemagic` (8 threads, Core i7 8th gen, 23.1 GiB RAM, 928 GiB Longhorn disk). It kept the ACEMAGIC's name and OPNsense reserved `10.10.0.201` for it."
       - "The cluster ran Talos v1.13.9 with containerd v2.2.7."
       - "Immich had a 100GB library volume."
+      - "The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026. The `intel-c-firewall` control plane VM is gone too."
+      - "An old Dell laptop took the ACEMAGIC's place until it went down on 2 December 2026."
+      - "The network used to be flat."
+      - "CoreDNS and External-DNS ran in the cluster for the internal names. Both came out in the August 2026 DNS rework."
+      - "For a while the cluster had one node, so every volume ran degraded on a single copy. A second node brought them back to two healthy replicas."
+      - "The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy, and I restored those volumes from the nightly backups."
 ---
 
 A homelab isn't just servers in a closet. It's a playground for learning, a quiet production environment for the stuff I actually use, and a way to keep my own data on my own machines. Here's the full tour.
@@ -40,11 +46,9 @@ My cluster runs on two nodes today, a bare metal AMD mini PC and a VM on my desk
 | amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
 | intel-w-laptopvm (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 398 GiB |
 
-The AMD box sits at `10.10.0.200` and runs the control plane on its own. The ACEMAGIC worker (`intel-w-acemagic`) died in September 2026, and the `intel-c-firewall` control plane VM is gone too.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. The worker is a Talos VM on my desktop, on the OFFICE segment at `10.20.0.50`. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
 
-An old Dell laptop took the ACEMAGIC's place until it went down on 2 December 2026. The worker now is a Talos VM on my desktop, on the OFFICE segment at `10.20.0.50`. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
-
-The network isn't flat any more. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
+The network is segmented. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
 ## The operating system: Talos Linux
 
@@ -113,15 +117,15 @@ AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 
 The cluster doesn't face the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
-Pi-hole also blocks ads and tracking at the DNS level. I used to run CoreDNS and External-DNS in the cluster for the internal names. Both came out in the August 2026 DNS rework. The wildcard on the Pi-holes does that job now.
+Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the Pi-holes covers the internal names.
 
 ## Storage: Longhorn
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-For a while I had one node, so there was nowhere for the second replica to go. Every volume ran degraded on a single copy. Now there's a second node again, and the volumes are back to two healthy replicas. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.
+With two nodes, every volume has two healthy replicas, one per node. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, before the replicas on the AMD box were healthy. I restored those volumes from the backups.
+I've already had to restore volumes from them.
 
 Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on a 2 TB HDD in the Proxmox box, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
 

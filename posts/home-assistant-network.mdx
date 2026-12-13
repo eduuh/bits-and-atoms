@@ -24,6 +24,9 @@ changelog:
       - Moved details about things that no longer exist into this history
     retired:
       - "Pi-hole v6 answered `/api/stats/summary` without auth over loopback, so the script had no token to store."
+      - "The VM had 4096 MB with a 2048 MB balloon floor, so it could hand memory back to the 8 GB host when idle."
+      - "When this was first built, IOT got only Pi-hole 2, `10.10.0.106`, from DHCP, with one firewall pass rule for it."
+      - "A MikroTik RB2011 split TRUSTED from IOT. It is retired."
 ---
 
 My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
@@ -66,8 +69,7 @@ The daily check probes `http://10.10.0.52/` now.
 
 </Callout>
 
-It has 4096 MB with a 2048 MB balloon floor, so it can hand memory back to the
-8 GB host when idle.
+It has a flat 2048 MB with ballooning off.
 
 The disk is 32 GB, and the VM is in both nightly vzdump jobs, one to each NVMe.
 That backs up the VM. Home Assistant's own backup is still the only thing that
@@ -137,8 +139,8 @@ doesn't get it, because announcing my house into a VPN provider's network is a
 different mistake. And OFFICE (`10.20.0.0/24`), the work segment, isn't in the list
 either.
 
-DNS moved on after the first build too. IOT now gets Pi-hole 2, `10.10.0.106`,
-from DHCP, with a firewall pass rule for it on port 53.
+IOT gets both Pi-holes from DHCP, `10.10.0.106` first and `10.10.0.105`
+second, with a firewall pass rule for each on port 53.
 
 ## The network, as Home Assistant entities
 
@@ -200,11 +202,8 @@ A few things moved after this went up.
   script got a 401 and published zeros, the same bug class as the 100% loss.
   Since 1 December it logs in, reads, logs out, and publishes `null` if the read
   fails.
-- DHCP hands out both Pi-holes now, `10.10.0.106` first and `10.10.0.105`
-  second, with a pass rule for each.
-- The VM now has a flat 2048 MB with ballooning off.
-- The MikroTik RB2011 is retired. A hEX RB750Gr3 splits TRUSTED from IOT,
-  with `ether4` and `ether5` as the IOT ports. It has no Wi-Fi.
+- A MikroTik hEX RB750Gr3 splits TRUSTED from IOT, with `ether4` and `ether5`
+  as the IOT ports. It has no Wi-Fi.
 - Home Assistant is behind: core `2026.8.2`, with `2026.11.3` available.
 
 Here's a day of the network entities in December, WAN against the VPN tunnel:
