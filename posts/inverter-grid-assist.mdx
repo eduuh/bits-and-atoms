@@ -2,7 +2,7 @@
 title: Letting the Grid Carry the Washing Machine
 slug: inverter-grid-assist
 publishedAt: '2026-10-09'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-13'
 summary: >-
   I had Home Assistant switch my inverter to the grid whenever the house pulled
   hard, so the battery could sit out the washing machine. The inverter lied
@@ -18,6 +18,12 @@ status: published
 series:
   title: Home Power
   order: 4
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "Grid assist engaged when the load went above 1000 W, and the gap between 600 W and 1000 W was the hysteresis. The threshold is 1300 W now."
 ---
 
 My inverter runs in Solar/Battery/Utility, SBU for short. Solar carries the
@@ -109,11 +115,11 @@ switch isn't free. The automations got a gap and a wait on each side:
 
 | Automation | Trigger | Does |
 |---|---|---|
-| `inverter_grid_assist_high_load` | load above 1000 W for a while, grid present | Utility first |
+| `inverter_grid_assist_high_load` | load above 1300 W for 3 minutes, grid present | Utility first |
 | `inverter_back_to_battery` | load below 600 W for 5 minutes, or grid absent | Solar/Battery/Utility |
 | `inverter_mode_reconcile` | every 10 minutes, and on startup | puts the right mode back |
 
-The gap between 600 and 1000 is deliberate. Switching back at the same number it
+The gap between 600 and 1300 is deliberate. Switching back at the same number it
 switched at would leave the inverter flipping around one threshold.
 
 The reconciler is there for two failures the pair can't see. `numeric_state`
@@ -175,6 +181,9 @@ The reconciler now only ever restores. It can put the inverter back to
 Solar/Battery/Utility when the grid is gone or the load is under 400 W. It can
 never engage Utility first. Engaging is now the job of exactly one automation,
 the one with a dwell long enough to tell a burst from a real load.
+
+Later I raised the threshold to 1300 W, just above that burst. The dwell is now
+the second line of defence, not the only one.
 
 The mistake was triggering on an instantaneous reading. A smoothed average
 would fix it properly. But every smoothing integration in my Home Assistant build is

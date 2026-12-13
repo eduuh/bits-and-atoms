@@ -16,9 +16,23 @@ series:
   order: 1
 repos:
   homelab: a868ec0
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "The second node was the Dell laptop. It ran the ACEMAGIC's Talos worker config, so it went by `intel-w-acemagic`."
+      - "The Dell's built-in network port had no link, so it ran on a USB Ethernet adapter. Its battery held about 10% of its design capacity, so the house inverter backup was what protected it."
+      - "The lab started on three mini PCs. The third was an ACEMAGIC (`intel-w-acemagic`), a 4-core Intel box with 16 GB of RAM, ~1 TB of storage and 2.5GbE, bought for 25,000 KSH. It had a built-in display showing power draw and temperatures, and it handled the storage-heavy workloads. It died in September 2026."
+      - "A photo showed the ACEMAGIC mini PC with its built-in display."
+      - "The Glovary also hosted the Kubernetes control plane VM `intel-c-firewall`, and the N100 ran the API server alongside the firewall with headroom to spare. That VM is gone."
+      - "The shopping list included the ACEMAGIC at 25,000 KSH, which made the total 173,910 KSH."
+      - "The network section was rewritten in August 2026. Before that it described three nodes on a flat network, an unmanaged switch and no segmentation. The cluster was down to one node by then."
+      - "A January 2026 \"Next steps\" note planned to repurpose the ACEMAGIC. It died instead. The Dell laptop sat in a drawer until it took the ACEMAGIC's place as the second node, and held that spot until it went down on 2 December 2026."
+      - "A photo showed the Dell laptop that became the second node."
 ---
 
-Before diving into software and services, let's talk hardware. My homelab started on three mini PCs, chosen for their balance of performance, power efficiency, and footprint.
+Before diving into software and services, let's talk hardware. My homelab runs on two mini PCs, chosen for their balance of performance, power efficiency, and footprint, plus a worker VM on my desktop.
 
 ## The firewall and Proxmox host: Glovary
 
@@ -26,7 +40,7 @@ Before diving into software and services, let's talk hardware. My homelab starte
 
 ![Glovary front panel](/images/Screenshot%202026-01-14%20at%2000.00.18.png)
 
-This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC. It used to host the Kubernetes control plane VM (`intel-c-firewall`) too. That VM is gone.
+This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC.
 
 **Specs:**
 - CPU: Intel N100 (4 cores)
@@ -35,7 +49,7 @@ This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
-The N100 handled firewall duties and the Kubernetes API server with headroom to spare. The API server VM is gone now.
+The N100 handles firewall duties with headroom to spare.
 
 The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox exports it over NFS to the cluster. It's one disk with no replica and no backup, so it only gets files I can download again.
 
@@ -47,7 +61,7 @@ The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is the Dell laptop, a worker.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is a worker VM on my desktop, `intel-w-laptopvm`.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
@@ -58,30 +72,11 @@ This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the contro
 
 The 2.5GbE port matters. Storage traffic between nodes saturates gigabit easily.
 
-## The storage worker that died: ACEMAGIC
-
-![ACEMAGIC mini PC with display](/images/Screenshot%202026-01-14%20at%2001.18.46.png)
-
-The ACEMAGIC (`intel-w-acemagic`) has a built-in display showing power draw and temperatures. It handled the storage-heavy workloads until it died in September 2026.
-
-**Specs:**
-- CPU: Intel (4 cores)
-- RAM: 16 GB
-- Storage: ~1 TB
-- Network: 2.5GbE
-- Cost: 25,000 KSH
-
-The extra RAM was useful for Longhorn caching and storage operations.
-
 ## Why mini PCs?
 
-**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. Three boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And mini PCs cost a fraction of enterprise hardware for the same aggregate compute.
+**The whole lab idles at 50W.** Less than one traditional server, cheap enough to leave on 24/7. The boxes take up less space than a single rack unit. They're quiet enough to live in my kitchen. Silence matters more than I expected. And mini PCs cost a fraction of enterprise hardware for the same aggregate compute.
 
 ## Network topology
-
-Rewritten August 2026. The original version of this section described three nodes
-on a flat network, an unmanaged switch, and no segmentation at all. With the cluster
-down to one node back then, the network turned into the interesting part of the lab.
 
 The Glovary's four NICs are what make this work on one box. Proxmox passes one
 through to OPNsense for WAN. One carries TRUSTED and the IOT VLAN. One is
@@ -153,14 +148,13 @@ and a fraction of what a rack server would pull.
 |-----------|-----------|
 | Glovary mini PC (firewall + Proxmox host) | 42,000 |
 | AMD mini PC (control plane) | 40,000 |
-| ACEMAGIC mini PC (worker, now dead) | 25,000 |
 | 2x Samsung 980 NVMe (1 TB each) | 26,000 |
 | 5-port 2.5GbE unmanaged switch | 6,500 |
 | 40Gbps patch ethernet cables | 2,210 |
 | 2x 75ft Cat 8 ethernet cables | 5,200 |
-| 2x Google Nest WiFi Pro (second hand) | 15,000 |
+| 2x Google Nest WiFi Pro (second hand, bridged as access points) | 15,000 |
 | Shipping (all items) | 12,000 |
-| **Total** | **173,910** |
+| **Total** | **148,910** |
 
 Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Prometheus, every self-hosted app) is open source and free.
 
@@ -169,25 +163,6 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 ## What I'd change
 
 **More RAM on the Glovary.** 8 GB works today, 16 GB would breathe easier as services pile up. Matching NICs would simplify the mental model: consistent 2.5GbE across every node. NVMe everywhere too. A couple of boxes still run SATA SSDs, and etcd plus database workloads notice the difference.
-
-## Next steps
-
-<Callout type="info" title="Written January 2026: here is how it actually went">
-
-The ACEMAGIC did not get repurposed. It died. The Dell laptop sat in a drawer,
-unassigned, until it took the ACEMAGIC's place as the second node.
-
-It runs the same Talos worker config the ACEMAGIC used, so it still goes by
-`intel-w-acemagic`. The built-in network port has no link, so it's on a USB Ethernet
-adapter. The battery holds about 10% of its design capacity. That's no UPS. The
-house inverter backup is what protects it.
-
-Worth leaving in as a reminder that "next steps" in a homelab post are a wish list,
-not a roadmap.
-
-</Callout>
-
-![The Dell laptop that became the second node](/images/20260114_192856.jpg)
 
 ## Future expansion
 

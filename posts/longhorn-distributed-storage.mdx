@@ -2,8 +2,8 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-12-12'
-summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears for nine days.
+updatedAt: '2026-12-13'
+summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears.
 image: /images/covers/longhorn-distributed-storage.webp
 imageLight: /images/covers/longhorn-distributed-storage.light.webp
 tags:
@@ -16,11 +16,22 @@ series:
   order: 3
 repos:
   homelab: a868ec0
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved details about things that no longer exist into this history
+    retired:
+      - "The second node was my old Dell laptop. It ran the ACEMAGIC's Talos worker config, so it went by `intel-w-acemagic`, and gave Longhorn a 928 GiB disk at `/var/lib/longhorn`."
+      - "The cluster used to have three Longhorn nodes. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy."
+      - "My old Dell laptop then joined as the second node, until it went down on 2 December 2026."
+      - "The worker `intel-w-acemagic` once went offline unexpectedly and stayed down for nine days before I noticed. 12 volumes were degraded, 5 volumes whose only replica was on that node were faulted, 20+ pods were stuck Terminating and a handful sat in ContainerCreating. When the node came back, Longhorn rebuilt the missing replicas on its own and nothing was lost."
+      - "When I physically removed an extra SSD from `intel-w-acemagic`, Longhorn's admission webhook blocked the config change until I disabled the disk and evicted its replicas."
+      - "The ACEMAGIC died in the middle of a rebuild, so the replicas on the other node never became healthy. The nightly backups brought those volumes back."
 ---
 
 Storage is the hardest part of running a Kubernetes homelab. Stateless apps are easy: they crash, they restart, they reschedule. But databases, media libraries, and config files need somewhere persistent to live. And that somewhere needs to survive node failures, reboots, and the general chaos of running hardware at home.
 
-I use [Longhorn](https://longhorn.io/) for this. Here's everything I've learned after running it in production for several months, including the time a node went offline for nine days and I had to recover.
+I use [Longhorn](https://longhorn.io/) for this. Here's everything I've learned after running it in production for several months, including what to do when a node goes offline.
 
 ## What is Longhorn?
 
@@ -37,11 +48,9 @@ I run two nodes today, and each one gives Longhorn one disk:
 | Node | Role | Disk | Tags |
 |------|------|------|------|
 | `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
-| `intel-w-acemagic` (Dell laptop) | Worker | 928 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
+| `intel-w-laptopvm` (VM on my desktop) | Worker | 398 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
 
-It used to be three. `intel-c-firewall` and the ACEMAGIC both contributed disks. The control plane VM is gone, and the ACEMAGIC died in September 2026. For a while that left one node, and every volume ran degraded on a single copy.
-
-Then my old Dell laptop joined as the second node. It runs the same Talos worker config the ACEMAGIC used, so it still goes by `intel-w-acemagic`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
+The second node is a Talos VM on my desktop, `intel-w-laptopvm`. With two nodes, every volume is back to 2 replicas, one per node, and all of them are healthy. `media-storage` stays at 1 replica by design.
 
 ![Longhorn dashboard in December 2026: 19 volumes healthy, 1.32 Ti schedulable of 1.81 Ti, 2 nodes schedulable](/images/longhorn-dashboard-2026-12.jpg)
 
@@ -119,14 +128,14 @@ This is where things get interesting.
 
 ## When a node disappears
 
-One of my worker nodes (`intel-w-acemagic`) went offline unexpectedly. The kubelet stopped posting status, Kubernetes marked it `NotReady`, and within minutes the damage was visible:
+When a node goes offline, the kubelet stops posting status, Kubernetes marks it `NotReady`, and within minutes the damage is visible:
 
-- 12 volumes degraded: lost one replica, still serving from the surviving copy
-- 5 volumes faulted: only replica was on the dead node, completely inaccessible
-- 20+ pods stuck Terminating, waiting for the node to acknowledge their deletion
-- A handful of pods in ContainerCreating, trying to attach volumes that couldn't
+- Degraded volumes: lost one replica, still serving from the surviving copy
+- Faulted volumes: their only replica was on the dead node, completely inaccessible
+- Pods stuck Terminating, waiting for the node to acknowledge their deletion
+- Pods in ContainerCreating, trying to attach volumes that can't
 
-The degraded volumes kept running. Redundancy doing its job. The faulted volumes were the problem. Pods depending on them sat in `ContainerCreating` indefinitely.
+The degraded volumes keep running. Redundancy doing its job. The faulted volumes are the problem. Pods depending on them sit in `ContainerCreating` indefinitely.
 
 ```
 NAME               STATE      ROBUSTNESS   NODE
@@ -135,27 +144,25 @@ pvc-365487d4-...   attached   degraded     amd-w-minipc  ← serving, but expose
 pvc-55510f17-...   attached   healthy      amd-w-minipc  ← fully replicated
 ```
 
-The node had been offline for nine days by the time I noticed. **Nine days without redundancy on most of my volumes, and I didn't know.**
+If the node comes back online, Longhorn recovers automatically:
 
-Once the node came back online, Longhorn recovered automatically:
+1. Faulted volumes move from `faulted` → `unknown` → rebuilding
+2. Missing replicas rebuild in the background
+3. Stuck pods come up once volumes are available again
 
-1. Faulted volumes moved from `faulted` → `unknown` → rebuilding
-2. Missing replicas rebuilt in the background
-3. Stuck pods came up once volumes were available again
+If it doesn't come back, replication isn't enough. More on that under backups.
 
-The data was intact that time. Nothing lost, because the node came back. The next time, it didn't, and replication wasn't enough. More on that under backups.
+## What a node failure teaches
 
-## Lessons from the outage
+**Single-replica volumes are a trap.** Any workload that matters should have at least two replicas. One replica means one hardware failure equals data inaccessible.
 
-**Single-replica volumes are a trap.** I had five volumes with only one copy of their data. Any workload that matters should have at least two replicas. One replica means one hardware failure equals data inaccessible.
-
-The real risk isn't a volume going faulted. It's a degraded volume (one replica surviving) staying that way long enough for the *second* node to have trouble. Prometheus alerts on degraded volumes. Don't wait nine days to find out.
+The real risk isn't a volume going faulted. It's a degraded volume (one replica surviving) staying that way long enough for the *second* node to have trouble. Prometheus alerts on degraded volumes. Don't wait days to find out.
 
 Terminating pods block volume reattachment. When a node dies, its pods get stuck `Terminating`, and StatefulSets with Longhorn volumes need the old pod fully gone before Longhorn can safely attach elsewhere. Force-deleting (`--force --grace-period=0`) works if you understand what you're doing.
 
 ## Removing a disk safely
 
-When I physically removed an extra SSD from `intel-w-acemagic`, Longhorn's admission webhook blocked the config change:
+Take a disk out of a node's manifest while it still holds replicas, and Longhorn's admission webhook blocks the config change:
 
 ```
 admission webhook "validator.longhorn.io" denied the request:
@@ -167,7 +174,7 @@ The correct sequence:
 
 ```bash
 # 1. Disable scheduling and request eviction
-kubectl patch node.longhorn.io intel-w-acemagic -n longhorn-system \
+kubectl patch node.longhorn.io <node> -n longhorn-system \
   --type=merge \
   -p '{"spec":{"disks":{"old-disk":{"allowScheduling":false,"evictionRequested":true}}}}'
 
@@ -208,7 +215,7 @@ nfs://10.10.0.2:/srv/longhorn-backup
 
 A daily check on Proxmox (`nethealth`) looks at how fresh the backups are and pushes any failure to my phone through ntfy.
 
-I've already needed them. The ACEMAGIC died in the middle of a rebuild, so the replicas on the other node never became healthy. The nightly backups brought those volumes back.
+I've already had to restore volumes from them.
 
 ## What works well
 
@@ -228,7 +235,7 @@ Storage overhead is real too. Longhorn uses disk space for metadata and snapshot
 
 My rule for the homelab: **data-recovery over reliability**. Services can go down. That's fine. What matters is that the data underneath survives.
 
-Longhorn fits that, with one catch. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it. Only the NFS backups brought those volumes back.
+Longhorn fits that, with one catch. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it, and then only the NFS backups bring those volumes back.
 
 It's not enterprise storage. For a homelab on two machines, replicas plus nightly backups have been enough.
 

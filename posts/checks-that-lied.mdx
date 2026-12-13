@@ -17,6 +17,14 @@ published: true
 series:
   title: Home Lab
   order: 5
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved text about removed hardware and setups into this history
+    retired:
+      - "The switch in this post was a MikroTik RB2011 on RouterOS 6. I locked myself out of it by turning on `vlan-filtering` before giving the bridge a PVID, and a revert scheduler I had armed first got me back in. The RB2011 is retired, and a MikroTik hEX does the job now."
+      - "The honest output had a layer 2 block that audited the RB2011: bridge `vlan-filtering` on, `wlan1` client isolation, access port `ether1` with `pvid=30`, horizon and ingress filtering, and trunk `ether5` with `pvid=10` and ingress filtering. All passed."
+      - "The honest output also had `DNS to Pi-hole 10.10.0.105 blocked`. IoT devices get DNS from the Pi-holes now, so that line no longer reads `blocked`."
 ---
 
 I spent an evening carving my house into segments. IoT on its own VLAN, unable
@@ -174,7 +182,7 @@ The bridge interface itself needs a PVID, and on RouterOS 6 it does not appear
 in `print`, `export`, or `get` until `vlan-filtering=yes` is set. Enable
 filtering without it and management drops instantly.
 
-I locked myself out doing exactly this. What saved me was arming a revert first:
+Arm a revert before you try it:
 
 ```
 /system scheduler add name=revert interval=3m on-event={
@@ -206,15 +214,8 @@ namespace holds one interface, leased 10.30.0.102, default via 10.30.0.1
   OPNsense GUI 10.10.0.1:443         blocked  ✓
 
 -- DNS may only come from the gateway --
-  DNS to Pi-hole 10.10.0.105         blocked  ✓
   DoH cloudflare-dns.com:443         blocked  ✓
   DoT AdGuard 94.140.14.14           blocked  ✓
-
-== layer 2 — MikroTik port policy ==
-  bridge vlan-filtering enabled              ✓
-  wlan1 client isolation (default-forwarding) ✓
-  access ether1 pvid=30 horizon ingress frames ✓
-  trunk  ether5 pvid=10 ingress-filtering     ✓
 ```
 
 The DNS lines are there because blocking port 53 on its own stops almost
@@ -223,11 +224,8 @@ rules block DoH and DoT by address.
 
 <Callout type="info" title="Update, December 2026">
 
-Two things in this section have changed since. IoT devices now get DNS from the
-Pi-holes, with a pass rule for each, so the Pi-hole line no longer reads
-`blocked`. I also retired the RB2011, the RouterOS 6 switch shown here. A
-MikroTik hEX does the same job now, and the layer 2 checks audit its ports
-instead.
+IoT devices get DNS from the Pi-holes too, with a pass rule for each. The
+switch is a MikroTik hEX, and the layer 2 checks audit its ports.
 
 </Callout>
 

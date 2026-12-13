@@ -16,13 +16,22 @@ tags:
   - CI/CD
   - Azure
   - Docker
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved text about removed hardware and setups into this history
+      - Examples use placeholder names instead of my old services and registry
+    retired:
+      - "I wrote this while building four images from my wira360 monorepo, `sokoni-api`, `sokoni-web`, `payments-api` and `admin-web`, and pushing them to my registry `wira360.azurecr.io` on every push to `main`. wira360 commit 3c207705 (March 2026) removed that workflow and the Dockerfiles and switched to deploying directly, so I no longer push to that registry."
+      - "My OIDC attempt used an app registration called `github-tracker-acr`, with a federated credential for `repo:eduuh/wira360:ref:refs/heads/main`."
+      - "The buildx credentials issue cost me an afternoon."
 ---
 
-I needed to build 4 Docker images from a monorepo and push them to Azure Container Registry on every push to main. Sounds simple. It wasn't. I hit enough non-obvious things that it's worth writing down.
+Building several Docker images from a monorepo and pushing them to Azure Container Registry on every push to main sounds simple. It isn't. There are enough non-obvious things that it's worth writing down.
 
-## What I was going for
+## The goal
 
-Four services, four images, all pushed to `wira360.azurecr.io` automatically. Tags with the git SHA for traceability, plus `latest` for convenience. No stored secrets. OIDC for auth.
+One image per service, all pushed to the registry automatically. Tags with the git SHA for traceability, plus `latest` for convenience. Ideally no stored secrets, with OIDC for auth. The examples use a registry called `myregistry` and two services, `api` and `web`.
 
 ## The workflow (final version)
 
@@ -42,14 +51,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - service: sokoni-api
-            dockerfile: products/sokoni/api/Dockerfile
-          - service: sokoni-web
-            dockerfile: products/sokoni/web/Dockerfile
-          - service: payments-api
-            dockerfile: services/payments/api/Dockerfile
-          - service: admin-web
-            dockerfile: platform/admin/web/Dockerfile
+          - service: api
+            dockerfile: apps/api/Dockerfile
+          - service: web
+            dockerfile: apps/web/Dockerfile
 
     steps:
       - name: Checkout
@@ -61,7 +66,7 @@ jobs:
       - name: Log in to ACR
         uses: docker/login-action@v3
         with:
-          registry: wira360.azurecr.io
+          registry: myregistry.azurecr.io
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
@@ -72,10 +77,10 @@ jobs:
           file: ${{ matrix.dockerfile }}
           push: true
           tags: |
-            wira360.azurecr.io/${{ matrix.service }}:${{ github.sha }}
-            wira360.azurecr.io/${{ matrix.service }}:latest
-          cache-from: type=registry,ref=wira360.azurecr.io/${{ matrix.service }}:cache
-          cache-to: type=registry,ref=wira360.azurecr.io/${{ matrix.service }}:cache,mode=max
+            myregistry.azurecr.io/${{ matrix.service }}:${{ github.sha }}
+            myregistry.azurecr.io/${{ matrix.service }}:latest
+          cache-from: type=registry,ref=myregistry.azurecr.io/${{ matrix.service }}:cache
+          cache-to: type=registry,ref=myregistry.azurecr.io/${{ matrix.service }}:cache,mode=max
 ```
 
 `workflow_dispatch` adds a "Run workflow" button in the Actions tab. Useful for re-running a build after fixing infrastructure (like a broken ACR credential) without pushing a dummy commit.
@@ -84,7 +89,7 @@ jobs:
 
 When you have multiple services to build, the naive approach is one job per service. The better approach is a matrix.
 
-Each entry in `include` is a set of variables available throughout the job as `${{ matrix.service }}`, `${{ matrix.dockerfile }}`, etc. Four services means four parallel jobs, all from one job definition.
+Each entry in `include` is a set of variables available throughout the job as `${{ matrix.service }}`, `${{ matrix.dockerfile }}`, etc. Two services means two parallel jobs, all from one job definition.
 
 **`fail-fast: false` matters.** The default is `true`, which means if one job fails, GitHub cancels the others. For builds, you usually want to see all failures at once, not just the first one.
 
@@ -98,11 +103,11 @@ Tag with the SHA, not just the branch name. Tags like `main` or `latest` alone m
 
 ## One-time Azure setup
 
-Before this can run you need an ACR. I already had one at `wira360.azurecr.io`. Enable admin credentials:
+Before this can run you need an ACR. Enable admin credentials on it:
 
 ```bash
-az acr update --name wira360 --admin-enabled true
-az acr credential show --name wira360
+az acr update --name myregistry --admin-enabled true
+az acr credential show --name myregistry
 ```
 
 That gives you a username and password. Store them as GitHub secrets:
@@ -112,22 +117,22 @@ That gives you a username and password. Store them as GitHub secrets:
 
 ## The OIDC rabbit hole
 
-I originally wanted keyless auth. No stored secrets, just OIDC. The setup looks clean: create an app registration, add a federated credential pointing at your repo, grant it `AcrPush`, and use `azure/login@v2` in the workflow.
+Keyless auth is the obvious first choice. No stored secrets, just OIDC. The setup looks clean: create an app registration, add a federated credential pointing at your repo, grant it `AcrPush`, and use `azure/login@v2` in the workflow.
 
 ```bash
-az ad app create --display-name "github-tracker-acr"
+az ad app create --display-name "github-acr-push"
 az ad sp create --id <appId>
 
 az ad app federated-credential create \
   --id <appId> \
   --parameters '{
-    "name": "github-tracker-main",
+    "name": "github-main",
     "issuer": "https://token.actions.githubusercontent.com",
-    "subject": "repo:eduuh/wira360:ref:refs/heads/main",
+    "subject": "repo:<owner>/<repo>:ref:refs/heads/main",
     "audiences": ["api://AzureADTokenExchange"]
   }'
 
-ACR_ID=$(az acr show --name wira360 --query id -o tsv)
+ACR_ID=$(az acr show --name myregistry --query id -o tsv)
 az role assignment create --assignee <appId> --role AcrPush --scope $ACR_ID
 ```
 
@@ -147,14 +152,14 @@ Without `id-token: write`, the OIDC token request fails silently.
 
 OIDC login worked. But the Docker push kept failing with `insufficient_scope: authorization failed`.
 
-The problem: after `azure/login@v2` authenticates you, the next step is getting Docker credentials for the registry. The obvious approach is `az acr login --name wira360`, which writes credentials to the default Docker context. If you're using `docker/build-push-action`, you're using buildx. Buildx runs in its own container driver and doesn't inherit those credentials.
+The problem: after `azure/login@v2` authenticates you, the next step is getting Docker credentials for the registry. The obvious approach is `az acr login --name myregistry`, which writes credentials to the default Docker context. If you're using `docker/build-push-action`, you're using buildx. Buildx runs in its own container driver and doesn't inherit those credentials.
 
 So you try `az acr login --expose-token`, get a short-lived access token, and pass it to `docker login`:
 
 ```yaml
 - run: |
-    TOKEN=$(az acr login --name wira360 --expose-token --output tsv --query accessToken)
-    docker login wira360.azurecr.io --username 00000000-0000-0000-0000-000000000000 --password "$TOKEN"
+    TOKEN=$(az acr login --name myregistry --expose-token --output tsv --query accessToken)
+    docker login myregistry.azurecr.io --username 00000000-0000-0000-0000-000000000000 --password "$TOKEN"
 ```
 
 Closer, but still fails. The reason: buildx's OAuth challenge flow with ACR expects either basic auth credentials or a refresh token. A bare access token doesn't satisfy the challenge, so ACR returns `insufficient_scope`.
@@ -179,12 +184,12 @@ The `gh` CLI is much faster than clicking through the UI when you're iterating o
 ## Verifying it worked
 
 ```bash
-az acr repository list --name wira360
-az acr repository show-tags --name wira360 --repository sokoni-api
+az acr repository list --name myregistry
+az acr repository show-tags --name myregistry --repository api
 ```
 
 You should see your git SHAs listed as tags.
 
 ---
 
-*Most of this I learned by breaking things. The buildx credentials issue cost me an afternoon. OIDC is elegant in theory. Admin credentials are boring and they work.*
+*Most of this I learned by breaking things. OIDC is elegant in theory. Admin credentials are boring and they work.*

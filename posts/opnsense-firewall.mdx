@@ -15,13 +15,16 @@ published: true
 series:
   title: Home Lab
   order: 4
+changelog:
+  - date: '2026-12-13'
+    changes:
+      - Moved text about removed hardware and setups into this history
+    retired:
+      - "This post was first a sketch of rules I intended to write. The real ones came out shaped differently, mostly because writing tests for them showed the plan had holes."
+      - "The plan called for aliases `IoT_Devices`, `Trusted_PCs` and `Blocked_Countries`. None of them were built."
 ---
 
 Routing moves packets. The firewall decides *which* packets are allowed to move.
-
-This post was originally a sketch of rules I intended to write. They exist now,
-and the real ones are shaped differently from the plan, mostly because writing
-tests for them showed the plan had holes.
 
 ## Default deny, and where it actually lives
 
@@ -36,9 +39,8 @@ tests for them showed the plan had holes.
 
 </div>
 
-Nothing leaves the IoT segment unless a rule says so. That much was in the plan.
-What the plan missed is that "default deny" on the interface is not the whole
-boundary. A few of the important rules are *blocks* sitting between passes, and
+Nothing leaves the IoT segment unless a rule says so. But "default deny" on the
+interface is not the whole boundary. A few of the important rules are *blocks* sitting between passes, and
 their position in the list is the entire point.
 
 Here is the live rule set on the IoT interface, in evaluation order:
@@ -96,8 +98,7 @@ does get routed.
 
 ## Aliases I actually use
 
-The plan called for `IoT_Devices`, `Trusted_PCs` and `Blocked_Countries`. None of
-those exist. What I ended up with is smaller and more specific:
+The aliases are few and specific:
 
 | Alias | Contents | Purpose |
 |---|---|---|
