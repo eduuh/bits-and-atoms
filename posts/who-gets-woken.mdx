@@ -26,6 +26,14 @@ changelog:
       - "`Watchdog` went to a `null` receiver because I had no dead-man switch. If Alertmanager itself died, nothing told me."
       - "Alertmanager had four Discord receivers, all still with `REPLACE_ME` as their webhook URL, so fifteen firing alerts reached no one. `AlertmanagerFailedToSendAlerts` routed into the same broken receiver, and the default receiver had no configs, so Alertmanager dropped anything unmatched. The Discord receivers are gone."
       - "`nethealth` failures used to sit in JSON files nobody read."
+repos:
+  homelab: '96cf6dd'
+repo_paths:
+  homelab:
+    - network/homeassistant/scripts-notify.yaml
+    - network/homeassistant/automations-phone.yaml
+    - network/nethealth-daily.sh
+    - cluster/security/alertmanager-config-secret.yaml
 ---
 
 The 20% battery alert in my house is built to break through a silenced phone at

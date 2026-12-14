@@ -21,8 +21,17 @@ keyTakeaways:
   - One CLI (workspan, with wt and tat) turns this from a git trick into a full workflow
   - Tasks hold the context, so coming back to a worktree after a week costs nothing
 repos:
-  dotfiles: d813aa8
-  workspan: d77a7a8
+  dotfiles: 'd813aa8'
+  workspan: 'd77a7a8'
+repo_paths:
+  dotfiles:
+    - .bin/wt
+    - .bin/setup/regular-repos.zsh
+  workspan:
+    - crates/bn-cli/src/wt/mod.rs
+    - crates/bn-wt/src/wt
+    - crates/bn-cli/src/tat.rs
+    - crates/bn-cli/src/tat
 ---
 
 I've been using git worktrees with bare repos as my primary workflow for over a year now. Not as an experiment. As the way I work on everything. Personal projects, dotfiles, this blog. Every repo.

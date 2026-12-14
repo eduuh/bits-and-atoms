@@ -14,8 +14,18 @@ tags:
   - Git
 published: false
 repos:
-  dotfiles: 7699d74
-  workspan: 1a56831
+  dotfiles: '7699d74'
+  workspan: '1a56831'
+repo_paths:
+  dotfiles:
+    - .bin/wt
+  workspan:
+    - config/workflow/tmux.conf
+    - config/workflow/bin/tmux-git-diff.sh
+    - crates/bn-cli/src/wt/mod.rs
+    - crates/bn-wt/src/wt
+    - crates/bn-cli/src/tat.rs
+    - crates/bn-cli/src/tat
 ---
 
 For years I worked the same way most people do: one clone of the repo, one branch checked out at a time, and the dance of `git stash`, `git checkout other-branch`, fix the urgent thing, `git checkout -`, `git stash pop`, hope nothing collided.

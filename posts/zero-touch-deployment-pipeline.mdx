@@ -10,6 +10,15 @@ tags:
   - Infrastructure
   - my-blog
 published: false
+repos:
+  homelab: 'da57f62'
+  wira360: 'cb9c59f'
+repo_paths:
+  homelab:
+    - cluster/apps/blog.yaml
+  wira360:
+    - .github/workflows/publish-blog-image.yml
+    - apps/blog-web/Dockerfile
 ---
 
 I hate manual deployments. They are slow, error-prone, and boring. Here is how I automated everything.

@@ -11,7 +11,17 @@ tags:
 published: false
 status: draft
 repos:
-  nvim: 120a10e
+  nvim: '120a10e'
+repo_paths:
+  nvim:
+    - lua/config/keymaps.lua
+    - lua/config/pack.lua
+    - lua/config/lsp.lua
+    - lua/plugins/flash.lua
+    - lua/plugins/oil.lua
+    - lua/plugins/git.lua
+    - lua/plugins/toggleterm.lua
+    - docs/keymaps.md
 ---
 
 Most nvim configs accumulate keybindings the way a basement accumulates boxes. You set something, it works, you never delete it, and six months later you're looking at a `which-key` menu that takes up a quarter of the screen and contains maps you'd have to Google to remember. I went through mine recently and deleted about a third of them. This post is about the ones that survived, and why.

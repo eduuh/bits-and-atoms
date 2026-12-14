@@ -31,6 +31,17 @@ changelog:
       - "The Home Assistant VM had 4 GB assigned with a 2 GB balloon floor, so it gave memory back when idle."
       - "Solar Assistant's `Allow setting changes` stayed off at first, so the worst a bad automation could do was draw a misleading graph."
       - "The Pi had no SSH key for my config-backup script, so the script could not reach it at all."
+repos:
+  homelab: 'a65bf22'
+repo_paths:
+  homelab:
+    - network/power-guard.sh
+    - network/deploy-power-guard.sh
+    - network/homeassistant/automations-solar.yaml
+    - network/homeassistant/automations-power.yaml
+    - network/homeassistant/automations-shed.yaml
+    - network/homeassistant/automations-loads.yaml
+    - network/homeassistant/templates.yaml
 ---
 
 I have had solar for a while and Home Assistant for about a day. The interesting
