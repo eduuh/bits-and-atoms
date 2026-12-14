@@ -305,6 +305,20 @@ power-on state to `on`, so after a power cut the plug restores itself even if
 Home Assistant can't reach it. That second part matters more than it sounds: on
 the night I wrote it, the freezer's plug had been off the network for six days.
 
+```d2
+direction: down
+
+ha: "Home Assistant\nalways-on automation"
+phone: "My phone" {shape: person}
+plug: "Freezer plug"
+cut: "Power cut ends"
+
+plug -> ha: "reports off"
+ha -> plug: "switch on, and set\npower-on state to on"
+ha -> phone: "Freezer was off"
+cut -> plug: "comes back on by itself,\nno network needed"
+```
+
 On mains, a deep cycle is just a deep cycle and nothing should be switching
 itself off. Every rung is conditioned on an actual outage.
 

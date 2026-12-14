@@ -124,6 +124,18 @@ switch isn't free. The automations got a gap and a wait on each side:
 | `inverter_back_to_battery` | load below 600 W for 5 minutes, or grid absent | Solar/Battery/Utility |
 | `inverter_mode_reconcile` | every 10 minutes, and on startup | puts the right mode back |
 
+```d2
+direction: right
+
+sbu: "Solar/Battery/Utility\nbattery carries the house"
+uf: "Utility first\ngrid carries the house,\nsolar charges the bank"
+rec: "Reconciler\nevery 10 minutes" {shape: hexagon}
+
+sbu -> uf: "load above 900 W for 1 min,\ngrid present"
+uf -> sbu: "load below 600 W for 5 min,\nor grid gone"
+rec -> sbu: "restores only:\nload below 400 W or grid gone" {style.stroke-dash: 4}
+```
+
 The gap between 600 and 900 is deliberate. Switching back at the same number it
 switched at would leave the inverter flipping around one threshold.
 
