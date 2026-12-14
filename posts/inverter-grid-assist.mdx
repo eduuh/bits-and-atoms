@@ -2,7 +2,7 @@
 title: Letting the Grid Carry the Washing Machine
 slug: inverter-grid-assist
 publishedAt: '2026-10-09'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-14'
 summary: >-
   I had Home Assistant switch my inverter to the grid whenever the house pulled
   hard, so the battery could sit out the washing machine. The inverter lied
@@ -19,6 +19,11 @@ series:
   title: Home Power
   order: 4
 changelog:
+  - date: '2026-12-14'
+    changes:
+      - Lowered grid assist to 900 W after one minute
+    retired:
+      - "Grid assist engaged when the load stayed above 1300 W for three minutes. The threshold sat just above the 90 second burst, and the dwell outlasted it."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -115,11 +120,23 @@ switch isn't free. The automations got a gap and a wait on each side:
 
 | Automation | Trigger | Does |
 |---|---|---|
-| `inverter_grid_assist_high_load` | load above 1300 W for 3 minutes, grid present | Utility first |
+| `inverter_grid_assist_high_load` | load above 900 W for 1 minute, grid present | Utility first |
 | `inverter_back_to_battery` | load below 600 W for 5 minutes, or grid absent | Solar/Battery/Utility |
 | `inverter_mode_reconcile` | every 10 minutes, and on startup | puts the right mode back |
 
-The gap between 600 and 1300 is deliberate. Switching back at the same number it
+```d2
+direction: right
+
+sbu: "Solar/Battery/Utility\nbattery carries the house"
+uf: "Utility first\ngrid carries the house,\nsolar charges the bank"
+rec: "Reconciler\nevery 10 minutes" {shape: hexagon}
+
+sbu -> uf: "load above 900 W for 1 min,\ngrid present"
+uf -> sbu: "load below 600 W for 5 min,\nor grid gone"
+rec -> sbu: "restores only:\nload below 400 W or grid gone" {style.stroke-dash: 4}
+```
+
+The gap between 600 and 900 is deliberate. Switching back at the same number it
 switched at would leave the inverter flipping around one threshold.
 
 The reconciler is there for two failures the pair can't see. `numeric_state`
@@ -182,8 +199,16 @@ Solar/Battery/Utility when the grid is gone or the load is under 400 W. It can
 never engage Utility first. Engaging is now the job of exactly one automation,
 the one with a dwell long enough to tell a burst from a real load.
 
-Later I raised the threshold to 1300 W, just above that burst. The dwell is now
-the second line of defence, not the only one.
+Later I raised the threshold to 1300 W, just above that burst, so the dwell
+became the second line of defence.
+
+In December I went the other way, on purpose: 900 W for one minute. The
+microwave and the kettle run for a couple of minutes, and at 1300 W for three
+minutes they never reached the grid at all. The cost is known. The 90 second
+burst now clears both the threshold and the dwell, so on days that thermostat
+runs, the relay goes back to switching every ten minutes or so. If that turns
+out to matter more than a faster hand-off, two minutes is the number that still
+filters the burst.
 
 The mistake was triggering on an instantaneous reading. A smoothed average
 would fix it properly. But every smoothing integration in my Home Assistant build is
