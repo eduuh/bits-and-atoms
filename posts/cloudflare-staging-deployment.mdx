@@ -33,6 +33,14 @@ changelog:
     date: "2026-01-14"
     changes:
       - "Initial publication"
+repos:
+  wira360: '6c303b6'
+repo_paths:
+  wira360:
+    - apps/blog-web/wrangler.jsonc
+    - scripts/setup-cloudflare-access.py
+    - .github/workflows/attach-pages-domain.yml
+    - .github/workflows/setup-cloudflare-access-admin.yml
 ---
 
 Deploying to production is easy. The hard part is having a staging environment that mirrors production but stays private. Here's how I set up my blog with Cloudflare Pages and protect staging with Cloudflare Access.

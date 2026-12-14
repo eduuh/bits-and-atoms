@@ -25,6 +25,14 @@ changelog:
       - "The switch in this post was a MikroTik RB2011 on RouterOS 6. I locked myself out of it by turning on `vlan-filtering` before giving the bridge a PVID, and a revert scheduler I had armed first got me back in. The RB2011 is retired, and a MikroTik hEX does the job now."
       - "The honest output had a layer 2 block that audited the RB2011: bridge `vlan-filtering` on, `wlan1` client isolation, access port `ether1` with `pvid=30`, horizon and ingress filtering, and trunk `ether5` with `pvid=10` and ingress filtering. All passed."
       - "The honest output also had `DNS to Pi-hole 10.10.0.105 blocked`. IoT devices get DNS from the Pi-holes now, so that line no longer reads `blocked`."
+repos:
+  homelab: '96cf6dd'
+repo_paths:
+  homelab:
+    - network/verify-isolation.sh
+    - network/net-mqtt.sh
+    - network/homeassistant/automations-loads.yaml
+    - network/plain/mikrotik.rsc
 ---
 
 I spent an evening carving my house into segments. IoT on its own VLAN, unable

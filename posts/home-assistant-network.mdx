@@ -27,6 +27,14 @@ changelog:
       - "The VM had 4096 MB with a 2048 MB balloon floor, so it could hand memory back to the 8 GB host when idle."
       - "When this was first built, IOT got only Pi-hole 2, `10.10.0.106`, from DHCP, with one firewall pass rule for it."
       - "A MikroTik RB2011 split TRUSTED from IOT. It is retired."
+repos:
+  homelab: '96cf6dd'
+repo_paths:
+  homelab:
+    - network/net-mqtt.sh
+    - network/deploy-net-mqtt.sh
+    - network/hosts.env
+    - network/nethealth-daily.sh
 ---
 
 My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
