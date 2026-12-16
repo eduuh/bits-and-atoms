@@ -2,7 +2,7 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears.
 image: /images/covers/longhorn-distributed-storage.webp
 imageLight: /images/covers/longhorn-distributed-storage.light.webp
@@ -21,6 +21,12 @@ repo_paths:
     - cluster/storage
     - docs/storage.md
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The backup target and the 2 TB HDD moved from Proxmox to station
+      - The default `longhorn` StorageClass now retains volumes when a PVC is deleted
+    retired:
+      - "The backups landed on NFS on the Proxmox box, at `nfs://10.10.0.2:/srv/longhorn-backup`, and the 2 TB HDD sat in that box too."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -89,7 +95,7 @@ This is declarative infrastructure. Flux applies it, Longhorn enforces it. If so
 
 ## Disk tags
 
-Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. Both my disks are NVMe, so both carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. A slower, bigger disk did join the lab, a 2 TB HDD, but not Longhorn. It sits in the Proxmox box, which isn't a cluster node.
+Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. Both my disks are NVMe, so both carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. A slower, bigger disk did join the lab, a 2 TB HDD, but not Longhorn. It sits in my desktop, station. Station hosts the worker VM but isn't a cluster node itself.
 
 What I do split on is replica count. I run three Longhorn StorageClasses:
 
@@ -98,6 +104,8 @@ What I do split on is replica count. I run three Longhorn StorageClasses:
 | `longhorn` (default) | 2 | Databases and app data: Postgres, Immich, configs |
 | `longhorn-single` | 1 | Available for re-downloadable data; nothing uses it today |
 | `longhorn-media` | 1 | The 400 GiB media library, which is re-downloadable |
+
+The default class used to delete a volume along with its PVC, and the Immich library sat on it. It's set to `Retain` now, like `longhorn-media`, so deleting a PVC leaves the data behind.
 
 ```yaml
 apiVersion: storage.k8s.io/v1
@@ -211,13 +219,15 @@ spec:
 
 Snapshots every 6 hours, retaining the last 8. This protects against accidental deletion and allows rollbacks, but snapshots are local. They live on the same nodes as the data itself.
 
-For true disaster recovery, Longhorn can push backups to S3-compatible storage or NFS. I use NFS. A backup runs every night at 02:00 UTC, keeps 7 dailies and 4 weeklies, and lands on its own disk on the Proxmox box:
+For true disaster recovery, Longhorn can push backups to S3-compatible storage or NFS. I use NFS. A backup runs every night at 02:00 UTC, keeps 7 dailies and 4 weeklies, and lands on the 2 TB HDD in station:
 
 ```
-nfs://10.10.0.2:/srv/longhorn-backup
+nfs://10.10.0.204:/srv/longhorn-backup
 ```
 
-A daily check on Proxmox (`nethealth`) looks at how fresh the backups are and pushes any failure to my phone through ntfy.
+There's a catch I accepted. Station also runs `intel-w-laptopvm`, so losing station takes one replica and the backups at once. `amd-w-minipc` still holds the other replica.
+
+A daily check on Proxmox (`nethealth`) reads the backups over NFS from station, looks at how fresh they are and pushes any failure to my phone through ntfy.
 
 I've already had to restore volumes from them.
 
