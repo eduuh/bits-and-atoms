@@ -2,7 +2,7 @@
 title: The Checks That Lied
 slug: checks-that-lied
 publishedAt: '2026-09-05'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   I segmented my network, wrote tests to prove it, and watched the tests pass
   while measuring nothing at all. Then the same disease turned up in my home
@@ -18,6 +18,14 @@ series:
   title: Home Lab
   order: 5
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The honest output now matches the script on the hEX, with DNS allowed to the one Pi-hole at 10.10.0.106
+      - The access port example uses ether4, an IoT port on the hEX
+      - Moved the VPN segment and its kill switch test into this history
+    retired:
+      - "The setup had a third segment: `VPN 10.10.0.208/28`, a slice of TRUSTED that exited through WireGuard. Surfshark was removed from OPNsense on 2026-12-15."
+      - "The closing lesson applied to the VPN segment's kill switch, which I verified by dropping the tunnel and confirming traffic stopped rather than falling back to the ISP. An untested kill switch is not a kill switch. It is an assumption with good branding. The script's `vpn --killswitch` mode went with the VPN."
   - date: '2026-12-13'
     changes:
       - Moved text about removed hardware and setups into this history
@@ -26,7 +34,7 @@ changelog:
       - "The honest output had a layer 2 block that audited the RB2011: bridge `vlan-filtering` on, `wlan1` client isolation, access port `ether1` with `pvid=30`, horizon and ingress filtering, and trunk `ether5` with `pvid=10` and ingress filtering. All passed."
       - "The honest output also had `DNS to Pi-hole 10.10.0.105 blocked`. IoT devices get DNS from the Pi-holes now, so that line no longer reads `blocked`."
 repos:
-  homelab: '96cf6dd'
+  homelab: d254b1b
 repo_paths:
   homelab:
     - network/verify-isolation.sh
@@ -49,14 +57,13 @@ works.
 
 ## The setup, briefly
 
-One OPNsense firewall. When I wrote these tests it had three segments. OFFICE,
+One OPNsense firewall. When I wrote these tests it had two segments. OFFICE,
 `10.20.0.0/24`, came a few days later.
 
 
 ```
 TRUSTED  10.10.0.0/24   laptops, phones, hypervisor, DNS
 IOT      10.30.0.0/24   everything I do not trust
-VPN      10.10.0.208/28 a slice of TRUSTED that exits through WireGuard
 ```
 
 The goal for IOT was strict: internet yes, everything else no. Not "mostly
@@ -175,7 +182,7 @@ Fixing it means every access port gets all three:
 
 ```
 /interface bridge port
-set [find interface=ether1] pvid=30 ingress-filtering=yes \
+set [find interface=ether4] pvid=30 ingress-filtering=yes \
     frame-types=admit-only-untagged-and-priority-tagged horizon=1
 ```
 
@@ -205,7 +212,7 @@ wrong, the switch undoes it for you in three minutes.
 
 ## What honest output looks like
 
-Forty checks, run from inside the segment, asserting on exit codes:
+Thirty-five checks, run from inside the segment, asserting on exit codes:
 
 ```
 == layer 3 ==
@@ -218,10 +225,11 @@ namespace holds one interface, leased 10.30.0.102, default via 10.30.0.1
 -- the segment must reach nothing else --
   ping TRUSTED gw 10.10.0.1          blocked  ✓
   Proxmox GUI 10.10.0.2:8006         blocked  ✓
-  MikroTik winbox :8291              blocked  ✓
+  hEX winbox :8291                   blocked  ✓
   OPNsense GUI 10.10.0.1:443         blocked  ✓
 
--- DNS may only come from the gateway --
+-- DNS only from the Pi-hole DHCP hands out (10.10.0.106) --
+  DNS to Pi-hole 10.10.0.106         ok       ✓
   DoH cloudflare-dns.com:443         blocked  ✓
   DoT AdGuard 94.140.14.14           blocked  ✓
 ```
@@ -232,8 +240,8 @@ rules block DoH and DoT by address.
 
 <Callout type="info" title="Update, December 2026">
 
-IoT devices get DNS from the Pi-holes too, with a pass rule for each. The
-switch is a MikroTik hEX, and the layer 2 checks audit its ports.
+IoT devices get DNS from the Pi-hole at `10.10.0.106` too, through one pass
+rule. The switch is a MikroTik hEX, and the layer 2 checks audit its ports.
 
 </Callout>
 
@@ -403,11 +411,6 @@ Five habits came out of this:
    was correct. The endpoint returned 200. The page was still wrong. Green
    checks on the layer you happen to be looking at say nothing about the layer
    the user actually touches.
-
-The same applies to the VPN segment's kill switch, which I now verify by
-dropping the tunnel and confirming traffic stops rather than falling back to the
-ISP. An untested kill switch is not a kill switch. It is an assumption with
-good branding.
 
 What connects all of it is not carelessness. Every one of these checks was
 written deliberately, by someone trying to be rigorous, and every one returned

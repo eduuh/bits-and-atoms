@@ -2,7 +2,7 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them now.
@@ -15,13 +15,23 @@ series:
   title: Home Lab
   order: 1
 repos:
-  homelab: 'a868ec0'
+  homelab: d254b1b
 repo_paths:
   homelab:
     - provisioning/nodes
     - network/hosts.env
     - docs/network-plan.md
+    - network/README.md
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The Glovary's CPU is an N150, not an N100
+      - The 2 TB HDD moved from the Glovary to my desktop, station
+      - Down to one Pi-hole
+    retired:
+      - "The Glovary held a 2 TB SATA HDD from an old TrueNAS pool, and Proxmox exported it over NFS to the cluster. It moved to station on 14 December 2026."
+      - "The Glovary's second NVMe held the Longhorn backups until they moved to the HDD on 13 December 2026."
+      - "A second Pi-hole ran on the Solar Assistant Raspberry Pi. It stopped serving DNS on 16 December 2026."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -48,15 +58,15 @@ Before diving into software and services, let's talk hardware. My homelab runs o
 This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC.
 
 **Specs:**
-- CPU: Intel N100 (4 cores)
+- CPU: Intel N150 (4 cores)
 - RAM: 8 GB
-- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for the Longhorn backups), plus a 2 TB SATA HDD for bulk files
+- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for a family file share)
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
-The N100 handles firewall duties with headroom to spare.
+The N150 handles firewall duties with headroom to spare.
 
-The 2 TB HDD is the newest part. It came out of an old TrueNAS pool, and Proxmox exports it over NFS to the cluster. It's one disk with no replica and no backup, so it only gets files I can download again.
+The 2 TB HDD from an old TrueNAS pool started out in this box. It now lives in my desktop, station, which exports it over NFS to the cluster. It holds the Longhorn backups and bulk files I can download again. It's one disk with no replica and no backup of its own.
 
 ## The cluster node: AMD mini PC
 
@@ -108,13 +118,13 @@ Three segments:
 
 | Segment | Subnet | What lives there |
 |---|---|---|
-| TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, both Pi-holes, the cluster |
+| TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, the Pi-hole, the cluster |
 | IOT | `10.30.0.0/24` | Anything I do not trust |
 | OFFICE | `10.20.0.0/24` | The office |
 
-OFFICE started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE now reach each other. OFFICE still can't reach IOT or the firewall itself, and its DNS still goes only to the two Pi-holes.
+OFFICE started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE now reach each other. OFFICE still can't reach IOT or the firewall itself, and its DNS still goes only to the Pi-hole.
 
-IOT is a black box on purpose. Devices get internet, plus DNS from the two Pi-holes,
+IOT is a black box on purpose. Devices get internet, plus DNS from the Pi-hole,
 and nothing else: no route to the rest of TRUSTED and no access to the firewall's
 management interfaces. The hEX's IoT ports only accept untagged frames, so a device
 can't tag its way onto another VLAN.
@@ -131,7 +141,7 @@ ones. So an untrusted device can emit a frame tagged with the management VLAN, a
 the bridge will honour that tag without checking whether the port belongs to that
 VLAN.
 
-I had a segment that passed all 18 isolation tests I had then (the suite is 40 checks now) while this hole was open, because
+I had a segment that passed all 18 isolation tests I had then (the suite is 35 checks now) while this hole was open, because
 every test ran over a path that did not traverse the switch. A test that cannot see
 the thing it claims to verify is worse than no test. It manufactures confidence.
 
@@ -171,7 +181,7 @@ Everything on the software side (Talos Linux, Kubernetes, Flux, Longhorn, Promet
 
 ## Future expansion
 
-**More disk before more boxes.** The 2 TB HDD in the Glovary was the first step. I also have two 4TB 2.5" SSDs in a drawer.
+**More disk before more boxes.** The 2 TB HDD, now in my desktop, was the first step. I also have two 4TB 2.5" SSDs in a drawer.
 
 The catch is cost. 2.5" SSDs at 4TB aren't cheap. For now the NVMe drives cover what I need.
 

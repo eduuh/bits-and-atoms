@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: 'f64dacf'
+  homelab: d254b1b
 repo_paths:
   homelab:
     - cluster/apps
@@ -26,6 +26,18 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The worker VM moved onto the LAN at `10.10.0.201`
+      - DNS is down to one Pi-hole
+      - Longhorn backups and `nfs-bulk` moved to the HDD in my desktop
+      - qBittorrent is gone, downloads are Usenet only
+      - Glance splits applications into My applications and Open-source
+    retired:
+      - "The worker VM sat on the OFFICE segment at `10.20.0.50` until 14 December 2026, when OFFICE lost link after a power cut."
+      - "There were two Pi-holes. Pi-hole 1 ran on the Raspberry Pi (`10.10.0.105`) next to Solar Assistant, at pihole.eduuh.com, and DHCP handed out Pi-hole 2 first. The Pi stopped serving DNS on 16 December 2026."
+      - "The Longhorn backups and the 2 TB HDD behind `nfs-bulk` lived in the Proxmox box until 14 December 2026."
+      - "[qBittorrent](https://www.qbittorrent.org/) handled torrents next to SABnzbd, at qbittorrent.eduuh.com."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -54,7 +66,7 @@ My cluster runs on two nodes today, a bare metal AMD mini PC and a VM on my desk
 | amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
 | intel-w-laptopvm (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 398 GiB |
 
-The AMD box sits at `10.10.0.200` and runs the control plane on its own. The worker is a Talos VM on my desktop, on the OFFICE segment at `10.20.0.50`. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. The worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
 
 The network is segmented. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
@@ -112,11 +124,11 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 - A subdomain under `*.eduuh.com`
 - Proper headers and timeouts for large file uploads
 
-### DNS: two Pi-holes, outside the cluster
+### DNS: one Pi-hole, outside the cluster
 
-DNS doesn't run in the cluster. Two Pi-holes handle it: Pi-hole 1 on a Raspberry Pi (`10.10.0.105`), which also runs Solar Assistant, and Pi-hole 2 in an LXC on Proxmox (`10.10.0.106`). DHCP hands out Pi-hole 2 first.
+DNS doesn't run in the cluster. One Pi-hole handles it, in an LXC on Proxmox (`10.10.0.106`). DHCP hands it out on every subnet.
 
-Both answer every `eduuh.com` name locally:
+It answers every `eduuh.com` name locally:
 
 ```
 eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
@@ -125,17 +137,17 @@ AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 
 The cluster doesn't face the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
-Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the Pi-holes covers the internal names.
+Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the Pi-hole covers the internal names.
 
 ## Storage: Longhorn
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-With two nodes, every volume has two healthy replicas, one per node. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on the Proxmox box, on its own disk, and keeps 7 dailies and 4 weeklies. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
+With two nodes, every volume has two healthy replicas, one per node. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on a 2 TB HDD in my desktop, and keeps 7 dailies and 4 weeklies. That desktop also runs the worker VM, so losing it takes one replica and the backups together. The AMD box still holds the other replica. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
 
 I've already had to restore volumes from them.
 
-Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on a 2 TB HDD in the Proxmox box, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
+Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on that same 2 TB HDD in my desktop, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
 
 ## What I self-host
 
@@ -146,8 +158,7 @@ The usual suspects for a media setup:
 | Service | Role |
 |---------|------|
 | [Jellyfin](https://jellyfin.org/) | Streaming (open-source Plex alternative), hardware transcoding on the AMD box's Radeon GPU |
-| [qBittorrent](https://www.qbittorrent.org/) | Torrent client with web UI |
-| [SABnzbd](https://sabnzbd.org/) | Usenet downloads |
+| [SABnzbd](https://sabnzbd.org/) | Usenet downloads, the only download client |
 | [Sonarr](https://sonarr.tv/) | TV show automation |
 | [Radarr](https://radarr.video/) | Movie automation |
 | [Prowlarr](https://prowlarr.com/) | Indexer management |
@@ -190,7 +201,7 @@ Glance ties everything together:
 
 ![Glance dashboard in December 2026, every application and media service reporting OK](/images/glance-home-2026-12.jpg)
 
-Service health and response times, grouped into Applications, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and both Pi-holes. It's the first thing I check when something feels off.
+Service health and response times, grouped into My applications, Open-source, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and the Pi-hole. It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -216,7 +227,6 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Service | URL | Purpose |
 |---------|-----|---------|
 | Jellyfin | jellyfin.eduuh.com | Media streaming |
-| qBittorrent | qbittorrent.eduuh.com | Torrent downloads |
 | SABnzbd | sabnzbd.eduuh.com | Usenet downloads |
 | Sonarr | sonarr.eduuh.com | TV automation |
 | Radarr | radarr.eduuh.com | Movie automation |
@@ -236,7 +246,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Prometheus | prometheus.eduuh.com | Metrics store |
 | Alertmanager | alertmanager.eduuh.com | Alerts |
 | Speedtest Tracker | speedtest.eduuh.com | Internet speed history |
-| Pi-hole | pihole.eduuh.com, pihole2.eduuh.com | DNS admin |
+| Pi-hole | pihole2.eduuh.com | DNS admin |
 | Longhorn | longhorn.eduuh.com | Storage UI |
 
 ## Lessons learned

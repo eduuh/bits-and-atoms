@@ -2,7 +2,7 @@
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
 publishedAt: '2026-10-06'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
@@ -19,6 +19,16 @@ series:
   title: Home Assistant
   order: 1
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - Surfshark is gone from OPNsense, so the VPN gateway entities and the tunnel's mDNS exclusion are gone too
+      - The Solar Assistant Pi's Pi-hole is retired, so IOT and the DNS numbers have one Pi-hole
+      - The entity count matches the script, 10, including data used this month
+    retired:
+      - "The WireGuard tunnel to Surfshark was left out of `mdns-repeater`, because announcing my house into a VPN provider's network is a different mistake."
+      - "IOT got both Pi-holes from DHCP, `10.10.0.106` first and `10.10.0.105` second, with a firewall pass rule for each on port 53."
+      - "`net-mqtt.sh` published VPN latency, VPN loss and VPN up from the Surfshark gateway, for 12 entities in this table."
+      - "The DNS numbers only counted Pi-hole 2, and I hadn't measured how many queries went to the other one."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -28,7 +38,7 @@ changelog:
       - "When this was first built, IOT got only Pi-hole 2, `10.10.0.106`, from DHCP, with one firewall pass rule for it."
       - "A MikroTik RB2011 split TRUSTED from IOT. It is retired."
 repos:
-  homelab: '96cf6dd'
+  homelab: d254b1b
 repo_paths:
   homelab:
     - network/net-mqtt.sh
@@ -38,7 +48,7 @@ repo_paths:
 ---
 
 My network has a wall down the middle. TRUSTED is `10.10.0.0/24`, where my
-laptops, the Pi-holes and the servers live. IOT is `10.30.0.0/24` on VLAN 30,
+laptops, the Pi-hole and the servers live. IOT is `10.30.0.0/24` on VLAN 30,
 where the smart plugs, the TV and anything else I don't trust go. The
 [firewall rules](/blog/opnsense-firewall) keep IOT away from everything except
 DNS and the internet.
@@ -142,13 +152,10 @@ adding every device to Home Assistant by IP. I took the trade.
 
 </Callout>
 
-Two interfaces are deliberately left out. The WireGuard tunnel to Surfshark
-doesn't get it, because announcing my house into a VPN provider's network is a
-different mistake. And OFFICE (`10.20.0.0/24`), the work segment, isn't in the list
-either.
+OFFICE (`10.20.0.0/24`), the work segment, is deliberately left out.
 
-IOT gets both Pi-holes from DHCP, `10.10.0.106` first and `10.10.0.105`
-second, with a firewall pass rule for each on port 53.
+IOT gets the Pi-hole, `10.10.0.106`, from DHCP, with a firewall pass rule for it
+on port 53.
 
 ## The network, as Home Assistant entities
 
@@ -163,11 +170,11 @@ same broker. No HACS, and no YAML edited inside HAOS.
 
 | Source | Entities |
 |---|---|
-| OPNsense gateways | WAN latency, WAN loss, WAN up, VPN latency, VPN loss, VPN up |
+| OPNsense gateways | WAN latency, WAN loss, WAN up |
 | Pi-hole 2 | DNS queries, DNS blocked, DNS block rate |
-| netstats | Data used today, last speed down, last speed up |
+| netstats | Data used today, data used this month, last speed down, last speed up |
 
-That's 12 entities. Every one carries `expire_after: 1200`, so twenty minutes
+That's 10 entities. Every one carries `expire_after: 1200`, so twenty minutes
 without a sample turns it **Unavailable** instead of showing a stale number.
 
 The gateway figures come straight off OPNsense's `dpinger` sockets, which emit
@@ -197,8 +204,8 @@ only at install. A broker restart once wiped them, also in
 ## What's still open
 
 The gateway resolver on `10.30.0.1` still answers unfiltered, so a device that
-hardcodes its gateway as DNS skips the blocklists. The DNS numbers only count
-Pi-hole 2, and I haven't measured how many queries go to the other one. The VM
+hardcodes its gateway as DNS skips the blocklists. The DNS numbers count
+Pi-hole 2, which since 16 December is the only Pi-hole. The VM
 has a backup on two disks in the same box, and nothing off-site.
 
 <Callout type="info" title="Update, December 2026">
@@ -213,8 +220,11 @@ A few things moved after this went up.
 - A MikroTik hEX RB750Gr3 splits TRUSTED from IOT, with `ether4` and `ether5`
   as the IOT ports. It has no Wi-Fi.
 - Home Assistant is behind: core `2026.8.2`, with `2026.11.3` available.
+- Surfshark came off OPNsense on 15 December. The VPN entities went with it.
+  `net-mqtt.sh` now publishes empty discovery documents for them, which deletes
+  them from Home Assistant.
 
-Here's a day of the network entities in December, WAN against the VPN tunnel:
+Here's a day of the network entities in December, WAN against the VPN tunnel, before the tunnel went:
 
 ![Home Assistant history over 24 hours: WAN up the whole time, WAN latency flat around 10 ms, VPN latency around 57 ms](/images/ha-network-history-2026-12.png)
 

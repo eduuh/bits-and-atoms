@@ -2,7 +2,7 @@
 title: Wiring Home Assistant Into My Solar Inverter
 slug: home-assistant-solar-inverter
 publishedAt: '2026-08-14'
-updatedAt: '2026-12-14'
+updatedAt: '2026-12-16'
 summary: >-
   A Growatt inverter, a Raspberry Pi running Solar Assistant, and Home Assistant
   on Proxmox. Bridging them took an MQTT broker, a form that silently discarded
@@ -18,6 +18,11 @@ series:
   title: Home Power
   order: 3
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The power guard now shuts the two Kubernetes nodes down before it stops anything on the host
+    retired:
+      - "The power guard went straight to Home Assistant, the Pi-hole container and the firewall, and the Kubernetes nodes lost power uncleanly."
   - date: '2026-12-14'
     changes:
       - The freezer socket is now switched back on the moment it reports off, and its power-on state is pinned to on
@@ -32,11 +37,12 @@ changelog:
       - "Solar Assistant's `Allow setting changes` stayed off at first, so the worst a bad automation could do was draw a misleading graph."
       - "The Pi had no SSH key for my config-backup script, so the script could not reach it at all."
 repos:
-  homelab: 'a65bf22'
+  homelab: d254b1b
 repo_paths:
   homelab:
     - network/power-guard.sh
     - network/deploy-power-guard.sh
+    - network/deploy-power-guard-cluster.sh
     - network/homeassistant/automations-solar.yaml
     - network/homeassistant/automations-power.yaml
     - network/homeassistant/automations-shed.yaml
@@ -359,9 +365,18 @@ The homelab runs on this inverter. A long outage does not degrade it gently.
 it drops a running hypervisor cold, three guests mid-write.
 
 So there is now a watchdog that reads the battery over MQTT every minute and, at
-20% with the grid absent, stops Home Assistant, then the Pi-hole container, then
-the firewall, then powers the host off. Twenty percent leaves about an hour of
-margin at the observed draw; a shutdown takes two minutes.
+20% with the grid absent, shuts down the two Kubernetes nodes, worker first. Then
+it stops Home Assistant, then the Pi-hole container, then the firewall, then
+powers the host off. Twenty percent leaves about an hour of margin at the
+observed draw; a shutdown takes two minutes.
+
+The cluster goes first because it holds Longhorn's replicas. A clean Talos
+shutdown drains the node and detaches its volumes. Both nodes dying at once is
+what left every volume faulted on 16 December. The guard does it with a Talos
+`os:operator` credential, made and installed by
+`network/deploy-power-guard-cluster.sh`. It can shut a node down. It can't
+change the node's config or read its secrets. Each node gets up to four minutes
+to stop answering before the guard carries on.
 
 **It runs on the hypervisor, not in Home Assistant**, and that is the whole
 design. Home Assistant is a virtual machine on the machine being shut down. If
@@ -414,7 +429,8 @@ all the way to the shutdown sequence in dry-run.
 The one thing that undoes all of it is unglamorous: the host has to power itself
 back on when mains returns. That is a BIOS setting, it cannot be read from the
 operating system, and a graceful shutdown without it is just a tidier way to
-stay off.
+stay off. The control plane mini PC needs the same setting now that the guard
+shuts it down too. The worker is a VM and comes back when its host does.
 
 <Callout type="info" title="Still on the list">
 
