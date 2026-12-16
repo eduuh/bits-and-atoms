@@ -6,7 +6,7 @@ summary: >-
   Every device on my network that takes DNS from DHCP asks one Pi-hole. In a
   day that was 67,716 lookups from 29 clients. It blocked 6,500, and only one ad
   server made its top ten. It also answers *.eduuh.com differently inside the
-  house, and sends the rest to Quad9 over TLS.
+  house, and passes what it can't answer to Unbound, which asks Quad9 over TLS.
 image: /images/my-pihole-config/cover.webp
 tags:
   - Infrastructure
