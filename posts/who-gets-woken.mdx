@@ -2,7 +2,7 @@
 title: Alerts That Wake the Right Person
 slug: who-gets-woken
 publishedAt: '2026-10-21'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   One notify call in Home Assistant reached every phone in the house, which was
   right for a dying battery and wrong for everything else. Routing by severity,
@@ -19,6 +19,11 @@ series:
   title: Home Assistant
   order: 3
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - The whole cluster dying is now Gatus's job, on the Solar Assistant Pi, with `nethealth` watching Gatus
+    retired:
+      - "The whole cluster dying was left to `nethealth`, a once-a-day check on Proxmox."
   - date: '2026-12-13'
     changes:
       - Moved details about things that no longer exist into this history
@@ -34,6 +39,7 @@ repo_paths:
     - network/homeassistant/automations-phone.yaml
     - network/nethealth-daily.sh
     - cluster/security/alertmanager-config-secret.yaml
+    - network/pi/gatus.yaml
 ---
 
 The 20% battery alert in my house is built to break through a silenced phone at
@@ -199,6 +205,9 @@ minutes. Fifteen minutes with no heartbeat and Telegram says alerting is down.
 | anything else | Home Assistant |
 
 n8n runs in the cluster, so it catches Alertmanager dying, not the whole cluster
-dying. That case belongs to `nethealth`.
+dying. That case belongs to Gatus, on the Solar Assistant Pi, outside both the
+cluster and Proxmox. Every minute it checks both nodes, the Kubernetes API and
+the ingress. Three failures in a row push to the same ntfy topic as `nethealth`.
+And `nethealth` checks Gatus, so neither can die quietly.
 
 </Callout>
