@@ -24,7 +24,7 @@ repo_paths:
     - cluster/README-DNS.md
 ---
 
-In the last 24 hours, 29 devices in my house asked my Pi-hole 67,716 questions.
+In the last 24 hours, 29 clients on my network asked my Pi-hole 67,716 questions.
 It said no to 6,500 of them.
 
 ![Pi-hole dashboard: 67,716 total queries, 6,500 blocked, 9.6% blocked, 87,680 domains on lists, with a 24-hour bar chart of queries](/images/pihole-dns/dashboard.webp)
@@ -33,7 +33,7 @@ I set it up to block ads. It ended up with two other jobs.
 
 ## Why DNS is the place to stand
 
-Every connection starts with a name. Before my laptop can open `github.com` it
+Almost every connection starts with a name. Before my laptop can open `github.com` it
 has to ask something for the address, and that something is DNS. The answer is
 just a lookup, but whoever gives it sees every name every device wants. They
 also get to pick the answer.
@@ -41,7 +41,7 @@ also get to pick the answer.
 So I made sure there's exactly one of them in the house. Kea DHCP on OPNsense
 hands out `10.10.0.106` as the resolver on every segment: TRUSTED, OFFICE and
 IOT. That's Pi-hole, running in an LXC container on Proxmox. Nobody configures
-anything on a device. A phone joins the Wi-Fi and it's covered.
+anything on a device. Any device that takes its DNS from DHCP is covered.
 
 ## Job one: saying no
 
@@ -53,20 +53,21 @@ What it actually blocks is mostly not ads.
 
 ![Top blocked domains: firebaselogging-pa.googleapis.com 1369, app-measurement.com 840, on-hwmsg-ds-o.api.leiniao.com 501, as-tvuser-tcl.cedock.com 430, westus-0.in.applicationinsights.azure.com 358, googleads.g.doubleclick.net 291, then several beacons.gvt2.com hosts around 150 each](/images/pihole-dns/top-blocked.webp)
 
-One ad server makes the top ten, `googleads.g.doubleclick.net`. The rest have
-logging, measurement, messages, insights or beacons in their names. Devices ask
-for them all day long.
+One ad server makes the top ten, `googleads.g.doubleclick.net`. Most of the rest
+say what they're for in the name: `firebaselogging`, `app-measurement`,
+`applicationinsights`, `beacons`.
 
 Two of them aren't on Steven Black's list. `on-hwmsg-ds-o.api.leiniao.com` and
-`as-tvuser-tcl.cedock.com` are caught by one of two regex deny entries I added
-with `pihole --regex`, one for TCL's domains and one for Transsion's:
+`as-tvuser-tcl.cedock.com` are both asked for by `10.30.0.36`, the Google TV on
+IOT. They're caught by the first of two regex deny entries I added with
+`pihole --regex`:
 
 ```
 (^|\.)(leiniao\.com|tcllauncher\.com|huan\.tv|cedock\.com|tclking\.com)$
 (^|\.)(shalltry\.com|transsion-os\.com|transsion\.com|palmplaystore\.com|hisavana\.com|eagllwin\.com)$
 ```
 
-Each line matches a domain and every subdomain under it. The TCL regex alone
+Each line matches a domain and every subdomain under it. The first one alone
 blocked 919 lookups in one 24-hour window.
 
 ## Job two: answering differently inside the house
@@ -89,7 +90,7 @@ The `*.` prefix matches subdomains but not `eduuh.com` itself, so the blog
 still works from inside. The `::` line stops a dual-stack client from following
 Cloudflare's IPv6 address to a proxied record that times out.
 
-The first version was one rule for the whole of `eduuh.com`. It caught the apex,
+The first version matched the whole of `eduuh.com`. It caught the apex,
 so the blog failed with a certificate error from inside the house. It also
 caught the TXT records cert-manager checks before it asks Let's Encrypt for a
 certificate. That check came back empty, waited forever, and the wildcard
@@ -101,8 +102,8 @@ etcd StatefulSet and a CoreDNS LoadBalancer.
 
 ## Job three: one place that sees the internet
 
-Pi-hole doesn't talk to the internet itself. Anything it doesn't block or
-already have cached goes to Unbound on the OPNsense box, `10.10.0.1`. Unbound
+Pi-hole doesn't resolve names itself. Anything it doesn't block or already
+have cached goes to Unbound on the OPNsense box, `10.10.0.1`. Unbound
 checks DNSSEC signatures and sends the query on to Quad9 over DNS-over-TLS, port
 853.
 
@@ -116,15 +117,16 @@ device -> Pi-hole 10.10.0.106 -> Unbound 10.10.0.1 -> Quad9 (DoT, 853)
 Almost half the answers come straight from Pi-hole's cache. Everything Unbound
 sends out goes over TLS to Quad9, so my ISP can't read those queries.
 
-Quad9 still sees every name that isn't cached or blocked. This moves the trust
+Quad9 still sees every name that Pi-hole and Unbound don't block or have
+cached. This moves the trust
 somewhere else. It doesn't get rid of it.
 
 ## Where it falls short
 
 **One Pi-hole is one point of failure.** If `10.10.0.106` stops answering,
 every device in the house loses DNS. I ran two until today. The second one, on
-the Solar Assistant Pi, kept either refusing OFFICE and IOT or being
-down, and while it was down every lookup waited on it first. Swapping in any
+the Solar Assistant Pi, first refused every OFFICE device. Later it went down,
+and while it was down every lookup waited on it first. Swapping in any
 other resolver would have broken split horizon, because it wouldn't know about
 `*.eduuh.com`. A resolver that answers differently is worse than none, so I
 switched it off. The Proxmox box is now the thing to keep alive.
@@ -136,8 +138,8 @@ hard-codes its gateway as its resolver skips Pi-hole entirely. The better fix is
 a redirect rule that sends every port 53 packet on a segment to Pi-hole. There's
 no such rule yet.
 
-And the busiest names on the permitted list are reverse lookups for four of my
-own addresses, around 1,060 a day each. 1,018 of each come from `10.10.0.200`,
+And four of the top eight names on the permitted list are reverse lookups for
+my own addresses, around 1,060 a day each. 1,018 of each come from `10.10.0.200`,
 the control-plane node. Pi-hole answers every one `NXDOMAIN` from its cache, so
 they never leave the house.
 

@@ -28,8 +28,7 @@ sets it on a device. DHCP hands it out, and the firewall makes sure a device on
 IOT can reach it and nothing else in TRUSTED.
 
 [What Pi-hole does on my network](/blog/my-pihole-config) covers why. This post
-is the wiring. It took more steps than the Pi-hole docs suggest, and two of
-them fail silently.
+is the wiring. Two of the steps fail silently.
 
 ## The chain
 
@@ -40,9 +39,9 @@ device        any segment
   -> Quad9    9.9.9.9:853      DNS-over-TLS
 ```
 
-Pi-hole sits in front. Devices point at Pi-hole, never at OPNsense, so Pi-hole
-sees the real address of every device that asks. A device that asks Unbound
-directly skips Pi-hole altogether.
+Pi-hole sits in front. DHCP points devices at Pi-hole, not at OPNsense, so
+Pi-hole sees the real address of every device that asks, IOT ones included. A
+device that asks Unbound directly skips Pi-hole altogether.
 
 Three segments get this chain:
 
@@ -57,7 +56,7 @@ Pi-hole lives on TRUSTED, in LXC container 101 on Proxmox.
 ## Kea DHCP: the checkbox that wins
 
 OPNsense's Kea DHCP server sets DNS per subnet. Go to Services → Kea DHCP →
-Subnets, edit a subnet, and set DNS servers to `10.10.0.106`.
+Kea DHCPv4, edit a subnet, and set DNS servers to `10.10.0.106`.
 
 Above it sits **Auto collect option data**. When it's ticked, OPNsense fills in
 the DNS servers itself every time settings are applied from the GUI, and what
@@ -84,7 +83,8 @@ and IOT are routed through OPNsense, and both block private ranges. Without a
 pass rule, DHCP hands out `10.10.0.106` and every query to it gets dropped. That
 looks exactly like a DNS outage.
 
-The IOT rule set, in evaluation order, around DNS:
+The IOT rules that matter for DNS, in evaluation order, with the others left
+out:
 
 ```
 pass    tcp/udp to (vlan01) port 53      the IOT gateway
@@ -105,15 +105,15 @@ The full IOT rule set is in [the firewall post](/blog/opnsense-firewall).
 Unbound runs on OPNsense and listens on LAN, IOT and OFFICE. In Services →
 Unbound DNS:
 
-- General: DNSSEC on.
-- Query Forwarding: leave forwarding mode off, and nothing pointing at Pi-hole.
-  Pi-hole forwards to Unbound. If Unbound forwards back, the two ask each other
-  forever.
+- General: Enable DNSSEC Support ticked.
+- Query Forwarding: Use System Nameservers unticked, and nothing pointing at
+  Pi-hole. Pi-hole forwards to Unbound. If Unbound forwards back, the two ask
+  each other forever.
 - DNS over TLS: two entries, `9.9.9.9` and `149.112.112.112`, port 853, verify
   name `dns.quad9.net`, domain left blank so it covers every query.
 
 With the DoT entries in place, Unbound sends everything it doesn't have cached
-to Quad9, encrypted. My ISP sees TLS to Quad9 and nothing else.
+to Quad9, encrypted. My ISP sees those queries only as TLS to Quad9.
 
 ## Pi-hole: upstream and listening mode
 
@@ -137,12 +137,12 @@ In the UI it's under Interface settings: pick **Permit all origins**.
 ```
 
 My other Pi-hole, on the Solar Assistant Pi, sat on `LOCAL`. Its config read
-correctly and the firewall rule was in place, and it still ignored every OFFICE
-and IOT device. Handing it out there would have sent roughly half of each
+correctly and the OFFICE firewall rule was in place, and it still ignored every
+OFFICE device. Handing it out there would have sent roughly half of each
 client's lookups to a resolver that never replied.
 
 Pi-hole's own DHCP server stays off. Kea does DHCP. Conditional forwarding stays
-off too: nothing here resolves through DHCP hostnames.
+off too.
 
 ## Split horizon without /etc/dnsmasq.d
 
