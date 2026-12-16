@@ -1,154 +1,234 @@
 ---
 title: Pi-hole DNS on OPNsense with Kea and Unbound
 slug: pihole-opnsense-kea-unbound
-publishedAt: '2026-04-30'
+publishedAt: '2026-12-16'
 summary: >-
-  How to wire Pi-hole as the primary DNS server across all interfaces on an
-  OPNsense router running Kea DHCP and Unbound, including the VLANs.
+  How every device on every segment of my network ends up asking one Pi-hole,
+  which asks Unbound on OPNsense, which asks Quad9 over TLS. The Kea checkbox,
+  the firewall rule order and the dnsmasq lines that make it work.
 image: /images/pihole-opnsense-kea-unbound/cover.webp
 tags:
   - Homelab
   - Networking
   - Pi-hole
   - OPNsense
-published: false
+published: true
+repos:
+  homelab: a903ded
+repo_paths:
+  homelab:
+    - network/pihole-dns.md
+    - network/plain/pihole.txt
+    - network/plain/opnsense.txt
+    - cluster/README-DNS.md
 ---
 
-The goal is simple: every device on the network, on every VLAN, gets Pi-hole for DNS. No exceptions, no per-device config, no relying on people to set it manually.
+Every device on my network, on every segment, uses Pi-hole for DNS. Nobody
+sets it on a device. DHCP hands it out, and the firewall makes sure a device on
+IOT can reach it and nothing else in TRUSTED.
 
-Getting there with OPNsense takes a few more steps than the Pi-hole docs suggest. Here's the full picture.
+[What Pi-hole does on my network](/blog/my-pihole-config) covers why. This post
+is the wiring. Two of the steps fail silently.
 
-## The DNS chain
-
-Before touching anything, it helps to know what you're building:
-
-```
-Client
-  → Pi-hole (192.168.1.20:53)   filters ads and trackers
-  → Unbound  (192.168.1.1:53)   OPNsense recursive resolver
-  → internet
-```
-
-Pi-hole sits in front. It handles the filtering. Anything that isn't blocked gets forwarded to Unbound, which resolves it. Clients point at Pi-hole, not at OPNsense directly.
-
-This gives you per-client stats in Pi-hole's dashboard. It sees real device IPs, not just the router's IP.
-
-## Kea DHCP: the DNS field that isn't there
-
-OPNsense's newer Kea DHCP server replaced the old ISC DHCP. The subnet editor looks clean, but there's no obvious "DNS Servers" field. You get things like Domain name, Domain search, Time servers. But not the one you actually need.
-
-The reason: Kea stores everything as DHCP options internally. DNS servers are option 6 (`domain-name-servers`). You add it through the DHCP option data text area using JSON.
-
-Go to Services → Kea DHCP → Subnets → [subnet] → Edit.
-
-First, uncheck **Auto collect option data**. That checkbox silently pushes Unbound's IP as the DNS server. Uncheck it, or it'll override whatever you set.
-
-Then in the DHCP option data field:
-
-```json
-[
-  {
-    "name": "domain-name-servers",
-    "data": "192.168.1.20"
-  }
-]
-```
-
-Save. Repeat for every subnet: LAN, each VLAN, guest WiFi.
-
-Clients pick it up on the next DHCP renewal.
-
-## Firewall rules for VLANs
-
-LAN is fine. It's on the same subnet as Pi-hole (`192.168.1.x`), so traffic flows directly.
-
-VLANs and guest networks are isolated by default. They can't reach `192.168.1.20` without an explicit allow rule, which means DHCP hands out Pi-hole's IP but DNS queries get silently dropped. The symptoms look identical to a DNS outage.
-
-For each VLAN and the guest interface, go to Firewall → Rules → [interface] → Add (at the top):
-
-| Field | Value |
-|-------|-------|
-| Action | Pass |
-| Protocol | TCP/UDP |
-| Source | [interface] net |
-| Destination | `192.168.1.20` |
-| Destination port | DNS (53) |
-
-Add this rule above any existing block-LAN rule. On guest networks especially, this should be a narrow exception: DNS to Pi-hole only, not general LAN access.
-
-## Unbound: make sure it's not forwarding to Pi-hole
-
-Pi-hole forwards to Unbound. Unbound must not forward back to Pi-hole. That loop kills DNS silently.
-
-Go to Services → Unbound DNS → General.
-
-- Enable Forwarding Mode: unchecked. Unbound resolves recursively, no upstream needed
-- Confirm nothing under Query Forwarding points to `192.168.1.20`
-
-Unbound is also where local hostnames come from (devices registered via Kea DHCP leases). Pi-hole can resolve those too, covered in the next step.
-
-## Pi-hole: set Unbound as upstream
-
-In Pi-hole admin (`http://192.168.1.20:8080/admin`), go to Settings → DNS.
-
-Uncheck all the preset upstream servers. Under Custom DNS servers, add:
+## The chain
 
 ```
-192.168.1.1
+device        any segment
+  -> Pi-hole  10.10.0.106:53   blocks, split horizon for *.eduuh.com
+  -> Unbound  10.10.0.1:53     OPNsense, DNSSEC validation
+  -> Quad9    9.9.9.9:853      DNS-over-TLS
 ```
 
-That's OPNsense's LAN IP. Unbound is listening there.
+Pi-hole sits in front. DHCP points devices at Pi-hole, not at OPNsense, so
+Pi-hole sees the real address of every device that asks, IOT ones included. A
+device that asks Unbound directly skips Pi-hole altogether.
 
-While you're in DNS settings, enable **Conditional Forwarding**:
+Three segments get this chain:
 
-- Local network: `192.168.1.0/24`
-- Router IP: `192.168.1.1`
+| Segment | Subnet | Resolver handed out |
+|---|---|---|
+| TRUSTED | `10.10.0.0/24` | `10.10.0.106` |
+| OFFICE | `10.20.0.0/24` | `10.10.0.106` |
+| IOT | `10.30.0.0/24` | `10.10.0.106` |
 
-This lets Pi-hole resolve local hostnames (like `nas.local` or device names) by asking Unbound, which knows about Kea's DHCP leases.
+Pi-hole lives on TRUSTED, in LXC container 101 on Proxmox.
 
-Also confirm Pi-hole's own DHCP server is disabled. Settings → DHCP. Kea handles DHCP, so Pi-hole shouldn't be running a competing one.
+## Kea DHCP: the checkbox that wins
 
-## Verifying it works
+OPNsense's Kea DHCP server sets DNS per subnet. Go to Services → Kea DHCP →
+Kea DHCPv4, edit a subnet, and set DNS servers to `10.10.0.106`.
 
-Check a client got Pi-hole as DNS after renewing DHCP:
+Above it sits **Auto collect option data**. When it's ticked, OPNsense fills in
+the DNS servers itself every time settings are applied from the GUI, and what
+you typed is gone. Make sure it's unticked, then set the DNS server. Do it on
+every subnet.
+
+In the saved config each subnet ends up like this:
+
+```xml
+<subnet>10.10.0.0/24</subnet>
+<option_data_autocollect>0</option_data_autocollect>
+<domain_name_servers>10.10.0.106</domain_name_servers>
+```
+
+Clients get it when they renew. Kea's leases here last 4,000 seconds. My laptop
+renewed at 12:10 today, and its lease carries `domain_name_servers =
+10.10.0.106` and nothing else.
+
+One reservation is different. Pi-hole's own Kea reservation hands out
+`10.10.0.1`, not `10.10.0.106`.
+
+## Firewall: one hole, in the right place
+
+TRUSTED is directly attached, so it reaches Pi-hole without any rule. OFFICE
+and IOT are routed through OPNsense, and both block private ranges. Without a
+pass rule, DHCP hands out `10.10.0.106` and every query to it gets dropped.
+
+The IOT rules that matter for DNS, in evaluation order, with the others left
+out:
+
+```
+pass    tcp/udp to (vlan01) port 53      the IOT gateway
+pass    tcp/udp to 10.10.0.106 port 53   Pi-hole, the only hole into TRUSTED
+block   tcp/udp to any port 53           no other resolver
+block   tcp to any port 853              no DNS-over-TLS either
+block   to 10.0.0.0/8
+```
+
+OFFICE has the same shape. **Position is the whole mechanism.** The Pi-hole
+pass has to sit above `block ... port 53` and above the block on `10.0.0.0/8`.
+Put it below either one and it never matches.
+
+The full IOT rule set is in [the firewall post](/blog/opnsense-firewall).
+
+## Unbound: DNSSEC and DoT
+
+Unbound runs on OPNsense and listens on LAN, IOT and OFFICE. In Services →
+Unbound DNS:
+
+- General: Enable DNSSEC Support ticked.
+- Query Forwarding: Use System Nameservers unticked, and nothing pointing at
+  Pi-hole. Pi-hole already forwards to Unbound.
+- DNS over TLS: two entries, `9.9.9.9` and `149.112.112.112`, port 853, verify
+  name `dns.quad9.net`, domain left blank so it covers every query.
+
+With the DoT entries in place, Unbound sends everything it doesn't have cached
+to Quad9, encrypted. My ISP sees those queries only as TLS to Quad9.
+
+## Pi-hole: upstream and listening mode
+
+In Pi-hole's Settings → DNS, untick every server under Upstream DNS Servers
+and add one under Custom DNS servers:
+
+```
+10.10.0.1
+```
+
+Then the setting that fails silently. Pi-hole v6 defaults
+`dns.listeningMode` to `LOCAL`, which only answers devices on directly attached
+subnets. TRUSTED works. OFFICE and IOT are routed, so they get no answer at all.
+In the UI it's under Interface settings: pick **Permit all origins**.
+
+```toml
+[dns]
+  upstreams = ["10.10.0.1"]
+  listeningMode = "ALL"
+  dnssec = false        # Unbound already validates
+```
+
+My other Pi-hole, on the Solar Assistant Pi, sat on `LOCAL`. Its config read
+correctly and the OFFICE firewall rule was in place, and it still ignored every
+OFFICE device. Handing it out there would have sent roughly half of each
+client's lookups to a resolver that never replied.
+
+Pi-hole's own DHCP server stays off. Kea does DHCP. Conditional forwarding stays
+off too.
+
+## Split horizon without /etc/dnsmasq.d
+
+Every app in my cluster has a `*.eduuh.com` name. Inside the house those names
+have to resolve to the ingress at `10.10.0.54`. The usual way is a file in
+`/etc/dnsmasq.d/`. My Pi-hole ignores that file, because
+`misc.etc_dnsmasq_d = false` and FTL never reads the directory.
+
+The rules go into `misc.dnsmasq_lines` instead. These are the first four of
+mine:
 
 ```bash
-# macOS
-scutil --dns | grep nameserver
-
-# Linux
-resolvectl status | grep "DNS Servers"
+sudo pihole-FTL --config misc.dnsmasq_lines '[
+  "address=/*.eduuh.com/10.10.0.54",
+  "address=/*.eduuh.com/::",
+  "server=/www.eduuh.com/#",
+  "server=/_acme-challenge.eduuh.com/#"
+]'
 ```
 
-Should show `192.168.1.20`.
+The `*.` prefix needs dnsmasq 2.86 or later. It matches every subdomain but not
+`eduuh.com` itself, which is the public blog. The `server=/.../#` lines send
+`www` and the certificate challenge records to the normal upstream, so the blog
+and cert-manager both see public DNS.
 
-Test the full chain:
+Then a cache trap. Pi-hole's `optimizer` serves stale records for an hour by
+default, and an old CNAME for one of my apps kept winning over the new rule for
+hours. I set `dns.cache.optimizer = -1`. And `pihole restartdns` doesn't clear
+the cache. It reloads lists and leaves FTL running. Only this does:
 
 ```bash
-dig google.com @192.168.1.20   # Pi-hole resolves it
-dig google.com @192.168.1.1    # Unbound resolves it
+systemctl restart pihole-FTL
 ```
 
-Both should return answers. If Unbound fails, it's not listening or the LAN interface isn't selected.
+## Checking it from a real client
 
-Test blocking:
+A `dig` run on the firewall itself proves nothing about OFFICE or IOT. It never
+passes through their interface rules. So on 2026-08-23 I tested from a network
+namespace that held a real DHCP lease on each segment:
+
+```
+                        OFFICE 10.20.0.100      IOT 10.30.0.100
+resolver handed out     10.10.0.106             10.10.0.106
+github.com              20.87.245.0             20.87.245.0
+doubleclick.net         0.0.0.0                 0.0.0.0
+@1.1.1.1 / @8.8.8.8     blocked                 blocked
+10.10.0.106 udp/53      reachable               reachable
+```
+
+The `reachable` line matters most. A test where every line says "blocked"
+proves nothing until one thing is expected to pass and does.
+
+On any client, check what DHCP handed out:
 
 ```bash
-dig doubleclick.net @192.168.1.20
+resolvectl status | grep "DNS Servers"   # Linux
+scutil --dns | grep nameserver           # macOS
 ```
 
-Should return `0.0.0.0` or `NXDOMAIN`. Pi-hole's blocked count should increment.
-
-For VLANs, from a device on a VLAN, run `dig google.com`. If it times out, the firewall rule is missing or below the block-LAN rule.
-
-The live query log confirms per-client IPs are showing up:
+It should say `10.10.0.106`. Then:
 
 ```bash
-ssh solar-assistant 'pihole -t'
+dig github.com @10.10.0.106        # an address
+dig doubleclick.net @10.10.0.106   # 0.0.0.0
 ```
 
-If you only see `192.168.1.1` in the log, clients are hitting Unbound first. The Kea option data isn't saved correctly, or clients haven't renewed DHCP.
+In Pi-hole's dashboard, Upstream servers should show only `blocklist`, `cache`
+and `10.10.0.1#53`. Anything else means some upstream is still ticked.
+
+## What's still open
+
+DHCP hands out Pi-hole, but each segment can still send DNS to its own gateway.
+Unbound there has no blocklist. From the same 2026-08-23 test:
+
+```
+dig @10.30.0.1 doubleclick.net   ->  172.217.170.174   (real address)
+dig @10.10.0.106 doubleclick.net ->  0.0.0.0
+```
+
+A device that hard-codes its gateway as DNS opts out of filtering without
+anyone noticing. Dropping the gateway pass would leave that device with no DNS
+at all. The better fix is a redirect rule that sends every port 53 packet on the
+segment to Pi-hole. OPNsense has no such rule yet.
 
 ---
 
-*The "Auto collect option data" checkbox is the one that gets you. It looks harmless, does something significant, and there's nothing nearby that explains it. Uncheck it before adding your Pi-hole option or it'll quietly win.*
+*The "Auto collect option data" checkbox is the one that gets you. It looks
+harmless, does something significant, and there's nothing nearby that explains
+it. Uncheck it before adding your Pi-hole option or it'll quietly win.*
