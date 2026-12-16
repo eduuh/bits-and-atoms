@@ -2,7 +2,7 @@
 title: Opnsense - Firewall
 slug: opnsense-firewall
 publishedAt: '2026-03-04'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-16'
 summary: >-
   The rules that seal my IoT segment, in the order they have to be written, and
   the two that look redundant until you understand what they are for.
@@ -16,6 +16,14 @@ series:
   title: Home Lab
   order: 4
 changelog:
+  - date: '2026-12-16'
+    changes:
+      - IoT DNS goes to one Pi-hole, 10.10.0.106. The Pi at 10.10.0.105 stopped serving DNS and its pass rule is gone
+      - Removed the Surfshark VPN rules and the vpn_clients and iot_vpn_clients aliases, which OPNsense no longer has
+    retired:
+      - "The IoT rule set had a second DNS pass, `pass DNS to 10.10.0.105`, for Pi-hole 1 on the Solar Assistant Pi. DHCP handed out both Pi-holes. The Pi stopped serving DNS on 2026-12-16."
+      - "The IoT rule set ended with `pass iot_vpn_clients via the Surfshark tunnel` and `block iot_vpn_clients`, a kill switch with no fallback to the ISP, just before the internet pass."
+      - "Two aliases routed hosts through a Surfshark WireGuard tunnel: `vpn_clients`, `10.10.0.208/28`, for TRUSTED hosts, and `iot_vpn_clients`, `10.30.0.208/28`, the same for IoT devices. Surfshark was removed from OPNsense on 2026-12-15."
   - date: '2026-12-13'
     changes:
       - Moved text about removed hardware and setups into this history
@@ -58,20 +66,17 @@ pass    DNS   to (vlan01)          — the IoT gateway address
 pass    NTP   to (vlan01)
 block   to (self)                  — every OTHER firewall address
 block   to (vlan01:network)        — device-to-device, inside the segment
-pass    DNS   to 10.10.0.106       — Pi-hole 2, the only holes into TRUSTED
-pass    DNS   to 10.10.0.105       — Pi-hole 1
+pass    DNS   to 10.10.0.106       — the Pi-hole, the only hole into TRUSTED
 block   DNS   to anywhere          — tcp/udp 53, and tcp 853 for DoT
 block   to 10.0.0.0/8
 block   to 172.16.0.0/12
 block   to 192.168.0.0/16
 block   to doh_resolvers           — any port
-pass    iot_vpn_clients via the Surfshark tunnel
-block   iot_vpn_clients            — kill switch, no fallback to the ISP
 pass    to anywhere                — the internet
 ```
 
-DHCP hands IoT devices the two Pi-holes as their resolvers, so those two DNS
-passes are the only way into TRUSTED. The rules block every other private range.
+DHCP hands IoT devices the Pi-hole as their resolver, so that DNS pass is the
+only way into TRUSTED. The rules block every other private range.
 What is left is the internet, which is the only thing an IoT device is supposed
 to reach.
 
@@ -109,8 +114,6 @@ The aliases are few and specific:
 | Alias | Contents | Purpose |
 |---|---|---|
 | `doh_resolvers` | 30 addresses | the DNS bypass problem, below |
-| `vpn_clients` | `10.10.0.208/28` | which TRUSTED hosts egress through the Surfshark WireGuard tunnel |
-| `iot_vpn_clients` | `10.30.0.208/28` | the same, for IoT devices |
 
 There is no GeoIP blocking. I considered it and left it out: blocking whole
 countries on a home connection mostly breaks CDNs, and the inbound surface is
@@ -131,7 +134,7 @@ unless you name the resolvers by address. So the rules block:
 
 | Port | What it blocks |
 |---|---|
-| tcp/udp 53 | plain DNS to anywhere but the gateway and the two Pi-holes |
+| tcp/udp 53 | plain DNS to anywhere but the gateway and the Pi-hole |
 | tcp 853 | DNS-over-TLS |
 | anything to the DoH resolver list | Cloudflare, Google, Quad9, AdGuard and the rest, 30 addresses |
 
