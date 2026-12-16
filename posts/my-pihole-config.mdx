@@ -1,37 +1,149 @@
 ---
-title: My Pihole Config - DNS Version
+title: What Pi-hole Does on My Network
 slug: my-pihole-config
-publishedAt: '2026-03-05'
-summary: Blocking ads and trackers network-wide with Pi-hole and Unbound.
+publishedAt: '2026-12-16'
+summary: >-
+  Every device in my house asks one Pi-hole where things are. In a day that was
+  67,716 questions from 29 devices, and most of what it refused was telemetry,
+  not ads. Blocking turned out to be the least of its jobs.
 image: /images/my-pihole-config/cover.webp
 tags:
   - Infrastructure
-published: false
+  - Networking
+  - Pi-hole
+published: true
 series:
   title: Home Lab
-  order: 8
+  order: 6
+repos:
+  homelab: a903ded
+repo_paths:
+  homelab:
+    - network/pihole-dns.md
+    - network/plain/pihole.txt
+    - cluster/README-DNS.md
 ---
 
-Every device on my network routes DNS through [Pi-hole](https://pi-hole.net/). No browser extensions, no per-device tweaks. Block once, block everywhere.
+In the last 24 hours, 29 devices in my house asked my Pi-hole 67,716 questions.
+It said no to 6,500 of them.
 
-## The setup
+![Pi-hole dashboard: 67,716 total queries, 6,500 blocked, 9.6% blocked, 87,680 domains on lists, with a 24-hour bar chart of queries](/images/pihole-dns/dashboard.webp)
 
-Pi-hole runs as a container in my home lab. A Raspberry Pi works just as well. The workload is tiny and the memory footprint barely registers.
+I set it up to block ads. That's still what people think it's for, and it's the
+smallest of the three jobs it does for me.
 
-## Recursive DNS with Unbound
+## Why DNS is the place to stand
 
-I don't forward queries to Google (8.8.8.8) or Cloudflare (1.1.1.1). Pi-hole hands them to [Unbound](https://nlnetlabs.nl/projects/unbound/about/), which walks the DNS tree itself: ask the root, then the TLD, then the authoritative server.
+Every connection starts with a name. Before my laptop can open `github.com` it
+has to ask something for the address, and that something is DNS. The answer is
+just a lookup, but whoever gives it sees every name every device wants. They
+also get to pick the answer.
 
-Two things fall out of that. No single company sees my DNS history. And DNSSEC validation happens locally rather than on someone else's resolver.
+So I made sure there's exactly one of them in the house. Kea DHCP on OPNsense
+hands out `10.10.0.106` as the resolver on every segment: TRUSTED, OFFICE and
+IOT. That's Pi-hole, running in an LXC container on Proxmox. Nobody configures
+anything on a device. A phone joins the Wi-Fi and it's covered.
 
-## Regex blocking
+## Job one: saying no
 
-Blocklists cover the easy stuff. Regex covers the rest. One pattern catches a whole subdomain of mobile-ad telemetry that would otherwise need fifty individual entries.
+Pi-hole has 87,680 domains on its blocklist, all from one list, Steven Black's
+hosts file. When a device asks for one of them, Pi-hole answers `0.0.0.0` and
+the connection never starts.
 
-## Local DNS
+What it actually blocks is mostly not ads.
 
-Pi-hole is also my local DNS server. I type `plex.home.arpa` instead of remembering `192.168.30.42`. The home network gets the convenience of a real domain without anything leaving the LAN.
+![Top blocked domains: firebaselogging-pa.googleapis.com 1369, app-measurement.com 840, on-hwmsg-ds-o.api.leiniao.com 501, as-tvuser-tcl.cedock.com 430, westus-0.in.applicationinsights.azure.com 358, googleads.g.doubleclick.net 291, then several beacons.gvt2.com hosts around 150 each](/images/pihole-dns/top-blocked.webp)
 
----
+One ad server makes the top ten, `googleads.g.doubleclick.net`. The rest is
+telemetry. Firebase logging and `app-measurement.com` are analytics SDKs inside
+apps, reporting what I do in them. The `leiniao.com` and `cedock.com` hosts are
+the TCL TV phoning home, about 900 times a day between them. Application
+Insights is Microsoft's. The `gvt2.com` beacons are Google's network-quality
+pings.
 
-*The day I cut the ads at the DNS layer was the day my phone's battery improved by an hour.*
+That's the real case for Pi-hole now. The ads mostly come from the same
+domains as the content, so DNS can't separate them. Telemetry has its own
+domains, and devices keep asking for them all day long.
+
+For the TV and phone vendors I also added regex deny entries with `pihole
+--regex`. One pattern covers a whole family of subdomains that would otherwise
+need an entry each.
+
+*The day I cut the ads at the DNS layer was the day my phone's battery improved
+by an hour.*
+
+## Job two: answering differently inside the house
+
+This is the job that broke things when I got it wrong.
+
+Every app in my cluster lives at a `*.eduuh.com` name. From outside, `eduuh.com`
+is a public blog on Cloudflare. From inside, the same names have to reach the
+ingress controller at `10.10.0.54`. Pi-hole makes that happen with four lines in
+`misc.dnsmasq_lines`:
+
+```
+address=/*.eduuh.com/10.10.0.54      # every subdomain -> the ingress
+address=/*.eduuh.com/::              # and no IPv6 answer for them
+server=/www.eduuh.com/#              # www goes to real DNS
+server=/_acme-challenge.eduuh.com/#  # so do certificate challenges
+```
+
+The `*.` prefix matches subdomains but not `eduuh.com` itself, so the blog
+still works from inside. The `::` line stops a dual-stack client from following
+Cloudflare's IPv6 address to a proxied record that times out.
+
+The first version was one rule for the whole of `eduuh.com`. It caught the apex,
+so the blog failed with a certificate error from inside the house. It also
+caught the TXT records cert-manager checks before it asks Let's Encrypt for a
+certificate. That check came back empty, waited forever, and the wildcard
+certificate **expired on 2026-11-20**. Every app behind the ingress uses that
+one certificate.
+
+There's no in-cluster DNS stack. One wildcard rule replaced external-dns, an
+etcd StatefulSet and a CoreDNS LoadBalancer.
+
+## Job three: one place that sees the internet
+
+Pi-hole doesn't talk to the internet itself. Anything it doesn't block or
+already have cached goes to Unbound on the OPNsense box, `10.10.0.1`. Unbound
+checks DNSSEC signatures and sends the query on to Quad9 over DNS-over-TLS, port
+853.
+
+```
+device -> Pi-hole 10.10.0.106 -> Unbound 10.10.0.1 -> Quad9 (DoT, 853)
+          blocks, split horizon   DNSSEC              encrypted to the ISP
+```
+
+![Upstream servers chart: about 10% blocklist, 46% cache, 44% forwarded to 10.10.0.1](/images/pihole-dns/upstreams.webp)
+
+Almost half the answers come straight from Pi-hole's cache. Of the rest, nothing
+leaves the house in plain text. My ISP sees encrypted traffic to Quad9 and
+nothing else.
+
+Quad9 still sees every name that isn't cached or blocked. This moves the trust
+somewhere else. It doesn't get rid of it.
+
+## Where it falls short
+
+**One Pi-hole is one point of failure.** If `10.10.0.106` stops answering,
+every device in the house loses DNS. I ran two until today. The second one, on
+the Solar Assistant Pi, kept either refusing OFFICE and IOT or being
+down, and while it was down every lookup waited on it first. Swapping in any
+other resolver would have broken split horizon, because it wouldn't know about
+`*.eduuh.com`. A resolver that answers differently is worse than none, so I
+switched it off. The Proxmox box is now the thing to keep alive.
+
+**A device can ignore it.** OPNsense still lets each segment send DNS to its own
+gateway, and Unbound there doesn't filter. `dig @10.30.0.1 doubleclick.net`
+returns a real address. A device that hard-codes its gateway as its resolver
+skips Pi-hole entirely. The better fix is a redirect rule that sends every port
+53 packet on a segment to Pi-hole. Then hard-coded resolvers keep working and
+get filtered too.
+
+And something asks for the reverse names of four of my own servers about a
+thousand times a day each. They sit in the top permitted list, above most real
+sites. Pi-hole answers them itself, because `bogusPriv` is on, so they never
+leave the house.
+
+How the plumbing fits together, with the Kea and firewall settings, is in
+[Pi-hole DNS on OPNsense with Kea and Unbound](/blog/pihole-opnsense-kea-unbound).
