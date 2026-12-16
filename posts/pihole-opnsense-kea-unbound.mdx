@@ -41,8 +41,8 @@ device        any segment
 ```
 
 Pi-hole sits in front. Devices point at Pi-hole, never at OPNsense, so Pi-hole
-sees the real address of every device that asks. Point them at Unbound first
-and every query in Pi-hole's log comes from `10.10.0.1`.
+sees the real address of every device that asks. A device that asks Unbound
+directly skips Pi-hole altogether.
 
 Three segments get this chain:
 
@@ -59,9 +59,10 @@ Pi-hole lives on TRUSTED, in LXC container 101 on Proxmox.
 OPNsense's Kea DHCP server sets DNS per subnet. Go to Services → Kea DHCP →
 Subnets, edit a subnet, and set DNS servers to `10.10.0.106`.
 
-That alone does nothing. Above it sits **Auto collect option data**, checked by
-default, and it silently hands out the firewall's own address as DNS instead.
-Uncheck it, then set the DNS server. Do it on every subnet.
+Above it sits **Auto collect option data**. When it's ticked, OPNsense fills in
+the DNS servers itself every time settings are applied from the GUI, and what
+you typed is gone. Make sure it's unticked, then set the DNS server. Do it on
+every subnet.
 
 In the saved config each subnet ends up like this:
 
@@ -74,7 +75,7 @@ In the saved config each subnet ends up like this:
 Clients pick it up on their next DHCP renewal.
 
 One reservation is different. Pi-hole's own Kea reservation hands out
-`10.10.0.1`, not `10.10.0.106`. Pi-hole doesn't use itself as DNS.
+`10.10.0.1`, not `10.10.0.106`.
 
 ## Firewall: one hole, in the right place
 
@@ -116,8 +117,8 @@ to Quad9, encrypted. My ISP sees TLS to Quad9 and nothing else.
 
 ## Pi-hole: upstream and listening mode
 
-In Pi-hole's settings, under DNS, untick every preset upstream and add one
-custom one:
+In Pi-hole's Settings → DNS, untick every server under Upstream DNS Servers
+and add one under Custom DNS servers:
 
 ```
 10.10.0.1
@@ -126,6 +127,7 @@ custom one:
 Then the setting that fails silently. Pi-hole v6 defaults
 `dns.listeningMode` to `LOCAL`, which only answers devices on directly attached
 subnets. TRUSTED works. OFFICE and IOT are routed, so they get no answer at all.
+In the UI it's under Interface settings: pick **Permit all origins**.
 
 ```toml
 [dns]
@@ -149,7 +151,8 @@ have to resolve to the ingress at `10.10.0.54`. The usual way is a file in
 `/etc/dnsmasq.d/`. My Pi-hole ignores that file, because
 `misc.etc_dnsmasq_d = false` and FTL never reads the directory.
 
-The rules go into `misc.dnsmasq_lines` instead:
+The rules go into `misc.dnsmasq_lines` instead. These are the first four of
+mine:
 
 ```bash
 sudo pihole-FTL --config misc.dnsmasq_lines '[
@@ -177,8 +180,8 @@ systemctl restart pihole-FTL
 ## Checking it from a real client
 
 A `dig` run on the firewall itself proves nothing about OFFICE or IOT. It never
-passes through their interface rules. So I tested from a network namespace that
-held a real DHCP lease on each segment:
+passes through their interface rules. So on 2026-08-23 I tested from a network
+namespace that held a real DHCP lease on each segment:
 
 ```
                         OFFICE 10.20.0.100      IOT 10.30.0.100
@@ -212,7 +215,7 @@ and `10.10.0.1#53`. Anything else means some upstream is still ticked.
 ## What's still open
 
 DHCP hands out Pi-hole, but each segment can still send DNS to its own gateway.
-Unbound there doesn't filter:
+Unbound there has no blocklist. From the same 2026-08-23 test:
 
 ```
 dig @10.30.0.1 doubleclick.net   ->  172.217.170.174   (real address)
@@ -222,7 +225,7 @@ dig @10.10.0.106 doubleclick.net ->  0.0.0.0
 A device that hard-codes its gateway as DNS opts out of filtering without
 anyone noticing. Dropping the gateway pass would leave that device with no DNS
 at all. The better fix is a redirect rule that sends every port 53 packet on the
-segment to Pi-hole. That isn't built yet.
+segment to Pi-hole. OPNsense has no such rule yet.
 
 ---
 

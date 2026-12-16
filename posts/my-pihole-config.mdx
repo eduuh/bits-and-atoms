@@ -29,8 +29,7 @@ It said no to 6,500 of them.
 
 ![Pi-hole dashboard: 67,716 total queries, 6,500 blocked, 9.6% blocked, 87,680 domains on lists, with a 24-hour bar chart of queries](/images/pihole-dns/dashboard.webp)
 
-I set it up to block ads. That's still what people think it's for, and it's the
-smallest of the three jobs it does for me.
+I set it up to block ads. It ended up with two other jobs.
 
 ## Why DNS is the place to stand
 
@@ -48,29 +47,27 @@ anything on a device. A phone joins the Wi-Fi and it's covered.
 
 Pi-hole has 87,680 domains on its blocklist, all from one list, Steven Black's
 hosts file. When a device asks for one of them, Pi-hole answers `0.0.0.0` and
-the connection never starts.
+the device has nowhere to connect.
 
 What it actually blocks is mostly not ads.
 
 ![Top blocked domains: firebaselogging-pa.googleapis.com 1369, app-measurement.com 840, on-hwmsg-ds-o.api.leiniao.com 501, as-tvuser-tcl.cedock.com 430, westus-0.in.applicationinsights.azure.com 358, googleads.g.doubleclick.net 291, then several beacons.gvt2.com hosts around 150 each](/images/pihole-dns/top-blocked.webp)
 
-One ad server makes the top ten, `googleads.g.doubleclick.net`. The rest is
-telemetry. Firebase logging and `app-measurement.com` are analytics SDKs inside
-apps, reporting what I do in them. The `leiniao.com` and `cedock.com` hosts are
-the TCL TV phoning home, about 900 times a day between them. Application
-Insights is Microsoft's. The `gvt2.com` beacons are Google's network-quality
-pings.
+One ad server makes the top ten, `googleads.g.doubleclick.net`. The rest have
+logging, measurement, messages, insights or beacons in their names. Devices ask
+for them all day long.
 
-That's the real case for Pi-hole now. The ads mostly come from the same
-domains as the content, so DNS can't separate them. Telemetry has its own
-domains, and devices keep asking for them all day long.
+Two of them aren't on Steven Black's list. `on-hwmsg-ds-o.api.leiniao.com` and
+`as-tvuser-tcl.cedock.com` are caught by one of two regex deny entries I added
+with `pihole --regex`, one for TCL's domains and one for Transsion's:
 
-For the TV and phone vendors I also added regex deny entries with `pihole
---regex`. One pattern covers a whole family of subdomains that would otherwise
-need an entry each.
+```
+(^|\.)(leiniao\.com|tcllauncher\.com|huan\.tv|cedock\.com|tclking\.com)$
+(^|\.)(shalltry\.com|transsion-os\.com|transsion\.com|palmplaystore\.com|hisavana\.com|eagllwin\.com)$
+```
 
-*The day I cut the ads at the DNS layer was the day my phone's battery improved
-by an hour.*
+Each line matches a domain and every subdomain under it. The TCL regex alone
+blocked 919 lookups in one 24-hour window.
 
 ## Job two: answering differently inside the house
 
@@ -116,9 +113,8 @@ device -> Pi-hole 10.10.0.106 -> Unbound 10.10.0.1 -> Quad9 (DoT, 853)
 
 ![Upstream servers chart: about 10% blocklist, 46% cache, 44% forwarded to 10.10.0.1](/images/pihole-dns/upstreams.webp)
 
-Almost half the answers come straight from Pi-hole's cache. Of the rest, nothing
-leaves the house in plain text. My ISP sees encrypted traffic to Quad9 and
-nothing else.
+Almost half the answers come straight from Pi-hole's cache. Everything Unbound
+sends out goes over TLS to Quad9, so my ISP can't read those queries.
 
 Quad9 still sees every name that isn't cached or blocked. This moves the trust
 somewhere else. It doesn't get rid of it.
@@ -134,16 +130,16 @@ other resolver would have broken split horizon, because it wouldn't know about
 switched it off. The Proxmox box is now the thing to keep alive.
 
 **A device can ignore it.** OPNsense still lets each segment send DNS to its own
-gateway, and Unbound there doesn't filter. `dig @10.30.0.1 doubleclick.net`
-returns a real address. A device that hard-codes its gateway as its resolver
-skips Pi-hole entirely. The better fix is a redirect rule that sends every port
-53 packet on a segment to Pi-hole. Then hard-coded resolvers keep working and
-get filtered too.
+gateway, and Unbound there has no blocklist. When I tested on 2026-08-23,
+`dig @10.30.0.1 doubleclick.net` returned a real address. A device that
+hard-codes its gateway as its resolver skips Pi-hole entirely. The better fix is
+a redirect rule that sends every port 53 packet on a segment to Pi-hole. There's
+no such rule yet.
 
-And something asks for the reverse names of four of my own servers about a
-thousand times a day each. They sit in the top permitted list, above most real
-sites. Pi-hole answers them itself, because `bogusPriv` is on, so they never
-leave the house.
+And the busiest names on the permitted list are reverse lookups for four of my
+own addresses, around 1,060 a day each. 1,018 of each come from `10.10.0.200`,
+the control-plane node. Pi-hole answers every one `NXDOMAIN` from its cache, so
+they never leave the house.
 
 How the plumbing fits together, with the Kea and firewall settings, is in
 [Pi-hole DNS on OPNsense with Kea and Unbound](/blog/pihole-opnsense-kea-unbound).
