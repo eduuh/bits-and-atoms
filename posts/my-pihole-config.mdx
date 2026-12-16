@@ -33,10 +33,10 @@ I set it up to block ads. It ended up with two other jobs.
 
 ## Why DNS is the place to stand
 
-Almost every connection starts with a name. Before my laptop can open `github.com` it
-has to ask something for the address, and that something is DNS. The answer is
-just a lookup, but whoever gives it sees every name every device wants. They
-also get to pick the answer.
+Before my laptop can open `github.com` it has to ask something for the address,
+and that something is DNS. `github.com` was the name my network asked for most
+that day, 2,427 times. The answer is just a lookup, but whoever gives it sees
+every name every device wants. They also get to pick the answer.
 
 So I made sure there's exactly one of them in the house. Kea DHCP on OPNsense
 hands out `10.10.0.106` as the resolver on every segment: TRUSTED, OFFICE and

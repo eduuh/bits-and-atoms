@@ -71,7 +71,9 @@ In the saved config each subnet ends up like this:
 <domain_name_servers>10.10.0.106</domain_name_servers>
 ```
 
-Clients pick it up on their next DHCP renewal.
+Clients get it when they renew. Kea's leases here last 4,000 seconds. My laptop
+renewed at 12:10 today, and its lease carries `domain_name_servers =
+10.10.0.106` and nothing else.
 
 One reservation is different. Pi-hole's own Kea reservation hands out
 `10.10.0.1`, not `10.10.0.106`.
@@ -80,8 +82,7 @@ One reservation is different. Pi-hole's own Kea reservation hands out
 
 TRUSTED is directly attached, so it reaches Pi-hole without any rule. OFFICE
 and IOT are routed through OPNsense, and both block private ranges. Without a
-pass rule, DHCP hands out `10.10.0.106` and every query to it gets dropped. That
-looks exactly like a DNS outage.
+pass rule, DHCP hands out `10.10.0.106` and every query to it gets dropped.
 
 The IOT rules that matter for DNS, in evaluation order, with the others left
 out:
@@ -107,8 +108,7 @@ Unbound DNS:
 
 - General: Enable DNSSEC Support ticked.
 - Query Forwarding: Use System Nameservers unticked, and nothing pointing at
-  Pi-hole. Pi-hole forwards to Unbound. If Unbound forwards back, the two ask
-  each other forever.
+  Pi-hole. Pi-hole already forwards to Unbound.
 - DNS over TLS: two entries, `9.9.9.9` and `149.112.112.112`, port 853, verify
   name `dns.quad9.net`, domain left blank so it covers every query.
 
