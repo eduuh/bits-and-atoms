@@ -2,7 +2,7 @@
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
 publishedAt: '2026-10-06'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-18'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
@@ -19,6 +19,11 @@ series:
   title: Home Assistant
   order: 1
 changelog:
+  - date: '2026-12-18'
+    changes:
+      - Bandwidth is counted per 30-day ISP billing cycle, with download and upload split for the day, so there are 14 entities
+    retired:
+      - "netstats published data used this month, counted per calendar month. The plan renews every 30 days, so that was never the number that runs out."
   - date: '2026-12-16'
     changes:
       - Surfshark is gone from OPNsense, so the VPN gateway entities and the tunnel's mDNS exclusion are gone too
@@ -38,7 +43,7 @@ changelog:
       - "When this was first built, IOT got only Pi-hole 2, `10.10.0.106`, from DHCP, with one firewall pass rule for it."
       - "A MikroTik RB2011 split TRUSTED from IOT. It is retired."
 repos:
-  homelab: d254b1b
+  homelab: e16334d
 repo_paths:
   homelab:
     - network/net-mqtt.sh
@@ -172,9 +177,10 @@ same broker. No HACS, and no YAML edited inside HAOS.
 |---|---|
 | OPNsense gateways | WAN latency, WAN loss, WAN up |
 | Pi-hole 2 | DNS queries, DNS blocked, DNS block rate |
-| netstats | Data used today, data used this month, last speed down, last speed up |
+| netstats | Data used today, downloaded today, uploaded today, data used this cycle, projected cycle total, days left in cycle, last speed down, last speed up |
 
-That's 10 entities. Every one carries `expire_after: 1200`, so twenty minutes
+That's 14 entities. The cycle is my ISP's 30-day billing period, not the calendar
+month, because that's the number that runs out. Every one carries `expire_after: 1200`, so twenty minutes
 without a sample turns it **Unavailable** instead of showing a stale number.
 
 The gateway figures come straight off OPNsense's `dpinger` sockets, which emit

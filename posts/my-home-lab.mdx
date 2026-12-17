@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-18'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: d254b1b
+  homelab: e16334d
 repo_paths:
   homelab:
     - cluster/apps
@@ -26,6 +26,14 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-18'
+    changes:
+      - Authentik signs me in, and the cluster now enforces NetworkPolicy so pods can't go around it
+      - Added Bazarr, Paperless-ngx, Paperless-GPT, Karakeep, NetAlertX, the network view and job-scout
+      - Kubernetes is on v1.37.4
+    retired:
+      - "Kubernetes ran v1.36.3."
+      - "ntfy was a self-hosted push server not wired to anything yet."
   - date: '2026-12-16'
     changes:
       - The worker VM moved onto the LAN at `10.10.0.201`
@@ -80,7 +88,7 @@ That sounds annoying until you live with it. Then it's calm. Nothing to forget t
 
 Current versions:
 - Talos: v1.14.8
-- Kubernetes: v1.36.3
+- Kubernetes: v1.37.4
 - containerd: v2.3.8
 
 ## GitOps with Flux
@@ -124,6 +132,20 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 - A subdomain under `*.eduuh.com`
 - Proper headers and timeouts for large file uploads
 
+### Sign-in: Authentik
+
+[Authentik](https://goauthentik.io/) at auth.eduuh.com is the one login. Apps
+with no login of their own sit behind it at the ingress: nginx asks Authentik
+before it passes a request on. That covers Longhorn, Prometheus, Alertmanager,
+NetAlertX, the network view, Paperless-GPT, Sonarr and Bazarr. Paperless and
+Karakeep have a "Sign in with Authentik" button instead, over OIDC.
+
+The ingress only guards the front door. Any pod could still call those apps
+through their Service, and Flannel ignores NetworkPolicy. So
+[kube-network-policies](https://github.com/kubernetes-sigs/kube-network-policies)
+runs beside it and enforces it. A pod in an unrelated namespace now times out
+reaching the Longhorn API or Prometheus. Glance and the ingress still get in.
+
 ### DNS: one Pi-hole, outside the cluster
 
 DNS doesn't run in the cluster. One Pi-hole handles it, in an LXC on Proxmox (`10.10.0.106`). DHCP hands it out on every subnet.
@@ -162,6 +184,7 @@ The usual suspects for a media setup:
 | [Sonarr](https://sonarr.tv/) | TV show automation |
 | [Radarr](https://radarr.video/) | Movie automation |
 | [Prowlarr](https://prowlarr.com/) | Indexer management |
+| [Bazarr](https://www.bazarr.media/) | English subtitles, saved next to each video for Jellyfin |
 
 All services share a 400 GiB volume with organized directories:
 
@@ -179,11 +202,15 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | Service | Role |
 |---------|------|
 | [Immich](https://immich.app/) | Self-hosted Google Photos replacement (150 GiB library) |
+| [Paperless-ngx](https://docs.paperless-ngx.com/) | Scanned documents, OCR'd and searchable |
+| [Paperless-GPT](https://github.com/icereed/paperless-gpt) | An LLM suggests titles, tags and correspondents for Paperless |
+| [Karakeep](https://karakeep.app/) | Bookmarks, with a saved copy of each page |
 | [n8n](https://n8n.io/) | Workflow automation |
 | [OpenSEO](https://github.com/every-app/open-seo) | Self-hosted SEO tool, using the DataForSEO API |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
 | [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
 | [ntfy](https://ntfy.sh/) | Push notifications to my phone |
+| job-scout | Checks company job boards every two hours and pushes new matching roles to ntfy |
 | [Syncthing](https://syncthing.net/) | File sync between devices |
 
 ### Utilities
@@ -194,12 +221,14 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
 | [Excalidraw](https://excalidraw.com/) | Whiteboard sketches |
 | [draw.io](https://www.drawio.com/) | Diagrams |
+| [NetAlertX](https://netalertx.com/) | Every device on the LAN, and who just showed up |
+| Network view | A UniFi-style map and client list, built from NetAlertX and Prometheus |
 
 ### The dashboard
 
 Glance ties everything together:
 
-![Glance dashboard in December 2026, every application and media service reporting OK](/images/glance-home-2026-12.jpg)
+![Glance in December 2026: every open-source app and media service reporting OK](/images/glance-home-2026-12-18.jpg)
 
 Service health and response times, grouped into My applications, Open-source, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and the Pi-hole. It's the first thing I check when something feels off.
 
@@ -214,7 +243,7 @@ The [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/
 - AlertManager for notifications
 - Pre-configured dashboards for Kubernetes metrics
 
-![Grafana Cluster Overview in December 2026: 2 nodes ready, 90 pods running, 19 healthy volumes, CPU and memory by node](/images/grafana-cluster-overview-2026-12.png)
+![Grafana Cluster Overview in December 2026: 2 nodes ready, 114 pods running, 31 volumes, CPU and memory by node](/images/grafana-cluster-overview-2026-12-18.jpg)
 
 ### Custom exporters
 
@@ -231,17 +260,24 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Sonarr | sonarr.eduuh.com | TV automation |
 | Radarr | radarr.eduuh.com | Movie automation |
 | Prowlarr | prowlarr.eduuh.com | Indexers |
+| Bazarr | bazarr.eduuh.com | Subtitles |
 | Immich | images.eduuh.com | Photos |
+| Paperless | paperless.eduuh.com | Documents |
+| Paperless-GPT | paperless-gpt.eduuh.com | Document tagging |
+| Karakeep | karakeep.eduuh.com | Bookmarks |
 | n8n | n8n.eduuh.com | Automation |
 | OpenSEO | seo.eduuh.com | SEO research |
 | Memos | memos.eduuh.com | Notes |
 | Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
-| ntfy | ntfy.eduuh.com | Self-hosted push server, not wired to any alerts yet |
+| ntfy | ntfy.eduuh.com | Push server: job-scout and n8n publish to it |
 | Syncthing | sync.eduuh.com | File sync |
 | Excalidraw | draw.eduuh.com | Sketches |
 | draw.io | diagrams.eduuh.com | Diagrams |
 | IT-Tools | tools.eduuh.com | Developer utilities |
 | Glance | glance.eduuh.com | Dashboard |
+| Authentik | auth.eduuh.com | Sign-in |
+| NetAlertX | netalertx.eduuh.com | LAN devices |
+| Network view | network.eduuh.com | Network map |
 | Grafana | grafana.eduuh.com | Metrics |
 | Prometheus | prometheus.eduuh.com | Metrics store |
 | Alertmanager | alertmanager.eduuh.com | Alerts |

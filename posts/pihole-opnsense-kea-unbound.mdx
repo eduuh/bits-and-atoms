@@ -2,6 +2,7 @@
 title: Pi-hole DNS on OPNsense with Kea and Unbound
 slug: pihole-opnsense-kea-unbound
 publishedAt: '2026-12-16'
+updatedAt: '2026-12-18'
 summary: >-
   How DHCP points every segment of my network at one Pi-hole, which asks
   Unbound on OPNsense, which asks Quad9 over TLS. The Kea checkbox,
@@ -14,7 +15,7 @@ tags:
   - OPNsense
 published: true
 repos:
-  homelab: a903ded
+  homelab: e16334d
 repo_paths:
   homelab:
     - network/pihole-dns.md
@@ -151,13 +152,14 @@ have to resolve to the ingress at `10.10.0.54`. The usual way is a file in
 `/etc/dnsmasq.d/`. My Pi-hole ignores that file, because
 `misc.etc_dnsmasq_d = false` and FTL never reads the directory.
 
-The rules go into `misc.dnsmasq_lines` instead. These are the first four of
+The rules go into `misc.dnsmasq_lines` instead. These are the first five of
 mine:
 
 ```bash
 sudo pihole-FTL --config misc.dnsmasq_lines '[
   "address=/*.eduuh.com/10.10.0.54",
   "address=/*.eduuh.com/::",
+  "local=/*.eduuh.com/",
   "server=/www.eduuh.com/#",
   "server=/_acme-challenge.eduuh.com/#"
 ]'
@@ -167,6 +169,10 @@ The `*.` prefix needs dnsmasq 2.86 or later. It matches every subdomain but not
 `eduuh.com` itself, which is the public blog. The `server=/.../#` lines send
 `www` and the certificate challenge records to the normal upstream, so the blog
 and cert-manager both see public DNS.
+
+`local=` stops Pi-hole forwarding any other record type for those names. Chrome
+asks for the `HTTPS` record too. Forwarded, it came back from Cloudflare as a
+CNAME to the blog, and Chrome showed a 522 for apps that curl reached fine.
 
 Then a cache trap. Pi-hole's `optimizer` serves stale records for an hour by
 default, and an old CNAME for one of my apps kept winning over the new rule for
