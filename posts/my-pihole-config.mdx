@@ -2,6 +2,7 @@
 title: What Pi-hole Does on My Network
 slug: my-pihole-config
 publishedAt: '2026-12-16'
+updatedAt: '2026-12-18'
 summary: >-
   Every device on my network that takes DNS from DHCP asks one Pi-hole. In a
   day that was 67,716 lookups from 29 clients. It blocked 6,500, and only one ad
@@ -17,7 +18,7 @@ series:
   title: Home Lab
   order: 6
 repos:
-  homelab: a903ded
+  homelab: e16334d
 repo_paths:
   homelab:
     - network/pihole-dns.md
@@ -77,12 +78,13 @@ This is the job that broke things when I got it wrong.
 
 Every app in my cluster lives at a `*.eduuh.com` name. From outside, `eduuh.com`
 is a public blog on Cloudflare. From inside, the same names have to reach the
-ingress controller at `10.10.0.54`. Pi-hole makes that happen with four lines in
+ingress controller at `10.10.0.54`. Pi-hole makes that happen with five lines in
 `misc.dnsmasq_lines`:
 
 ```
 address=/*.eduuh.com/10.10.0.54      # every subdomain -> the ingress
 address=/*.eduuh.com/::              # and no IPv6 answer for them
+local=/*.eduuh.com/                  # never forward any other record type
 server=/www.eduuh.com/#              # www goes to real DNS
 server=/_acme-challenge.eduuh.com/#  # so do certificate challenges
 ```
@@ -90,6 +92,12 @@ server=/_acme-challenge.eduuh.com/#  # so do certificate challenges
 The `*.` prefix matches subdomains but not `eduuh.com` itself, so the blog
 still works from inside. The `::` line stops a dual-stack client from following
 Cloudflare's IPv6 address to a proxied record that times out.
+
+The `local=` line came later. Chrome also asks for the `HTTPS` record, and the
+`address=` lines only answer A and AAAA. So Pi-hole forwarded that one, and
+Cloudflare answered with a CNAME to the blog and its own IPs. Chrome followed it
+and showed a Cloudflare 522 for Jellyfin, while curl got a 200. `local=` makes
+Pi-hole answer every other record type for these names itself, with nothing.
 
 The first version matched the whole of `eduuh.com`. It caught the apex,
 so the blog failed with a certificate error from inside the house. It also

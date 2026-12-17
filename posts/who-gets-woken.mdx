@@ -32,7 +32,7 @@ changelog:
       - "Alertmanager had four Discord receivers, all still with `REPLACE_ME` as their webhook URL, so fifteen firing alerts reached no one. `AlertmanagerFailedToSendAlerts` routed into the same broken receiver, and the default receiver had no configs, so Alertmanager dropped anything unmatched. The Discord receivers are gone."
       - "`nethealth` failures used to sit in JSON files nobody read."
 repos:
-  homelab: d254b1b
+  homelab: e16334d
 repo_paths:
   homelab:
     - network/homeassistant/scripts-notify.yaml
