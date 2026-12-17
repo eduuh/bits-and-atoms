@@ -1,0 +1,263 @@
+---
+title: The Login Was on the Front Door
+slug: authentik-front-door-network-policy
+publishedAt: '2026-12-18'
+summary: >-
+  I put Authentik in front of my homelab apps and turned off Sonarr's own
+  login. Then a pod in another namespace read Sonarr's API key without
+  credentials. The ingress guarded the URL. Nothing guarded the Service.
+tags:
+  - Self-Hosted
+  - Security
+published: false
+status: draft
+series:
+  title: Home Lab
+  order: 13
+repos:
+  homelab: e16334d
+repo_paths:
+  homelab:
+    - cluster/security
+    - cluster/apps/authentik.yaml
+    - cluster/apps/authentik-dashboards.yaml
+---
+
+I put [Authentik](https://goauthentik.io/) in front of my homelab apps. Sonarr
+was one of them, and it had its own login too, so every visit meant two
+passwords. I switched Sonarr's login off. Authentik was already checking every
+request at the ingress, so that felt safe.
+
+It wasn't. An automated security review flagged the change, so I checked. I
+started a throwaway pod in another namespace and asked Sonarr for
+`/initialize.json`. No credentials. It answered with this:
+
+```json
+{
+  "apiRoot": "/api/v3",
+  "apiKey": "<REDACTED>",
+  "version": "4.0.19.2979",
+  ...
+}
+```
+
+That's Sonarr's API key, handed to anything in the cluster that asked. The
+login was on the front door. The back door was the Service.
+
+## Why the ingress isn't enough
+
+Authentik guards apps in two ways here. Apps with no login of their own sit
+behind forward auth: ingress-nginx asks Authentik before it passes a request
+on. That covers Longhorn, Prometheus, Alertmanager, NetAlertX, my network view,
+Paperless-GPT, Sonarr and Bazarr. Paperless and Karakeep get a "Sign in with
+Authentik" button over OIDC instead.
+
+Forward auth only runs on the ingress. Every one of those apps also has a
+Service, and any pod can call a Service directly. `sonarr.media.svc` doesn't
+go near nginx.
+
+NetworkPolicy is the usual answer. I even had some. The cluster held 13 policies,
+including a default-deny in `default` and a set from the Longhorn
+chart. None of them did anything. My cluster runs Flannel, and Flannel ignores
+NetworkPolicy. They were 13 YAML files that looked like security.
+
+So I checked what a random pod could reach. I put a curl pod in `media`, which
+has no business with any of these, and called each app through its Service:
+
+| From a pod in `media` | Before |
+|---|---|
+| Paperless-GPT | 200 |
+| Longhorn UI | 200 |
+| Longhorn manager API (`/v1`) | 200 |
+| Prometheus | 200 |
+| Alertmanager | 200 |
+
+The Longhorn manager API is the one that stings. It can delete volumes.
+
+## Enforcing it beside Flannel
+
+I didn't want to swap the CNI on a running cluster.
+[kube-network-policies](https://github.com/kubernetes-sigs/kube-network-policies)
+is a small DaemonSet from kubernetes-sigs that enforces NetworkPolicy next to
+whatever CNI you already run. It uses nftables and NFQUEUE. Both Talos v1.14.8
+nodes had those built into the kernel, so there was nothing to load.
+
+Two things made it safe to try. It only touches pods that some policy selects,
+so everything else carries on as before. And it fails open: if the agent dies,
+packets pass.
+
+Then one detail from its source changed my plan. Traffic that starts on the node
+is exempt only if a root process sends it:
+
+```
+meta skuid 0 counter accept
+```
+
+The comment says why: so it doesn't block kubelet probes. Health checks are
+fine, then. But anything on the host network that isn't root counts as
+external, and a namespace selector never matches it. On Talos, kube-apiserver
+runs as uid 65534.
+
+That mattered for the 13 old policies, because they were about to start working.
+`allow-dns` in `kube-system` only let in pods from any namespace on port 53.
+csi-nfs runs on the host network and resolves names through CoreDNS. I didn't
+check whether it runs as root. So before turning anything on, I changed `allow-dns` to accept port 53 from
+anywhere. I also added the CoreDNS metrics port for Prometheus, and a scrape
+rule for the Longhorn manager, which the chart's own policy didn't have.
+
+Then the policies that actually close the back door. Each app lets in only its
+real callers. I found those by grepping the repo for every in-cluster address.
+Paperless-GPT is the simplest one:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paperless-gpt
+  namespace: paperless
+spec:
+  podSelector:
+    matchLabels:
+      app: paperless-gpt
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: glance}}
+```
+
+I merged the policies first, while they still did nothing. Then the
+DaemonSet, in a second PR. The same pod in `media`, after:
+
+| From a pod in `media` | Before | After |
+|---|---|---|
+| Paperless-GPT | 200 | timeout |
+| Longhorn UI | 200 | timeout |
+| Longhorn manager API (`/v1`) | 200 | timeout |
+| Prometheus | 200 | timeout |
+| Alertmanager | 200 | timeout |
+| Paperless (no policy) | 200 | 200 |
+
+From the `glance` namespace, every health check still came back 200. Prometheus
+had 0 targets down, before and after. All 30 Longhorn volumes stayed healthy.
+
+<Callout type="gotcha" title="Policies you can't enforce are worse than none">
+
+A NetworkPolicy on a CNI that ignores it is a comment. Mine sat there doing
+nothing. The day something starts enforcing them, every old one turns on at
+once, with whatever mistakes it had. Read them before you switch the enforcer
+on, not after.
+
+</Callout>
+
+## Sonarr gets one login back
+
+With policies working, Sonarr's own login could go. There's now a `sonarr`
+policy that only admits pods labelled `sonarr-client`, the ingress controller
+and Glance:
+
+```yaml
+ingress:
+  - from:
+      - podSelector: {matchLabels: {sonarr-client: "true"}}
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+        podSelector: {matchLabels: {app.kubernetes.io/component: controller}}
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: glance}}
+        podSelector: {matchLabels: {app: glance}}
+```
+
+Bazarr, Prowlarr, Recyclarr, the archiver and the `media-init` Job carry the
+label. Jellyfin, SABnzbd and FlareSolverr don't, and they never call Sonarr. I
+ran the same `/initialize.json` request again from an unlabelled pod in `media`.
+It timed out. Prowlarr and Bazarr still got a 200.
+
+The label caused one more outage, though. Adding it changed the pod template of
+the `media-init` Job, and a Job's template can't be changed once it exists.
+Flux's dry-run failed on it, and that failed the whole apply. Nothing merged
+after that point reached the cluster. Worse, the old `media-init` pod had no
+label, so the new policy blocked it. It sat printing `Waiting for Sonarr...`,
+never finished, and its five-minute TTL never cleaned it up. I deleted the Job
+by hand, and the Job now carries `kustomize.toolkit.fluxcd.io/force: enabled`,
+so Flux recreates it next time.
+
+## Two Authentik problems I only found by logging in
+
+The policies were the big change. Two smaller Authentik problems would have
+stayed hidden if I'd only checked with curl.
+
+### grant_types defaults to nothing
+
+Karakeep's "Sign in with Authentik" button gave me this:
+
+```
+OAuth login failed: invalid_request
+```
+
+Authentik's server log had the real reason:
+
+```
+"event": "Invalid grant_type for provider", "grant_type": "authorization_code"
+"event": "The request is otherwise malformed"
+```
+
+On Authentik 2026.11, OAuth2 providers have a `grant_types` list, and it
+defaults to `[]`. My forward-auth providers had `authorization_code`,
+`client_credentials` and `password`. The Karakeep and Paperless providers came from blueprints, so they got
+the default, and the default refuses every login. The fix is one line per
+provider:
+
+```yaml
+grant_types: [authorization_code, refresh_token]
+```
+
+Every curl check had passed. The discovery URLs answered 200, and Paperless's
+sign-in redirected to Authentik with the right callback. Only a real login, in
+a real browser, got as far as the token exchange.
+
+### Blueprint changes didn't apply
+
+Authentik reads its blueprints from ConfigMaps mounted into the worker. Every
+time I changed one, the change didn't show up until I applied it by hand. Two
+reasons.
+
+First, the worker's file watcher misses ConfigMap updates. Kubernetes swaps a
+`..data` symlink instead of writing the files, and the watcher doesn't treat
+that as a change. The worker also re-scans on a schedule, but only once an
+hour.
+
+Second, when the worker restarts, the old pod keeps running until the new one
+is ready. The new pod queues the blueprint applies, and the old pod, still
+mounting the old files, picks them up. That's why the Karakeep blueprint first
+landed as `error`, and the Paperless one didn't exist at all.
+
+I tried to restart the worker whenever a blueprint changed, with a content hash
+in the ConfigMap name. Kustomize wouldn't rewrite the name inside the
+HelmRelease, because it lives in another namespace. Its `replacements` run
+before the hash exists. So I went with the boring fix: a CronJob that asks
+Authentik to re-scan every five minutes.
+
+```yaml
+schedule: "*/5 * * * *"
+args:
+  - shell
+  - -c
+  - from authentik.blueprints.v1.tasks import blueprints_discovery; blueprints_discovery.send()
+```
+
+Discovery only re-applies files whose hash changed, so a run with nothing to do
+is cheap. The first time I triggered it by hand, it ran 18 seconds after the
+ConfigMap changed. The kubelet hadn't synced the new file into the pod yet, so
+nothing happened. The next scheduled run picked it up on its own.
+
+## What it doesn't cover
+
+NetAlertX runs on the host network, because `arp-scan` needs layer 2 on the
+LAN. NetworkPolicy can't select a host-network pod, so its own login is still
+what protects it.
+
+Every new Sonarr client needs the `sonarr-client` label, or it times out. That's
+the point, but it will bite me the next time I add one.
+
+And the policies only cover the apps I locked down. Anything without a policy is
+as open as it was. A login on the ingress protects the URL. It doesn't protect
+the app.
