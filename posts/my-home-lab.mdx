@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-18'
+updatedAt: '2026-12-20'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -26,6 +26,9 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-20'
+    changes:
+      - Added zot, a private image registry, so my own apps can deploy from my laptop without going through GitHub
   - date: '2026-12-18'
     changes:
       - Authentik signs me in, and the cluster now enforces NetworkPolicy so pods can't go around it
@@ -114,6 +117,12 @@ cluster/
 ```
 
 When I want to deploy something new, I commit YAML to the repo and push. Flux handles the rest.
+
+My own apps get there two ways. A merge builds them in CI, pushes them to GHCR
+and commits the new image digest here. From my laptop, a script builds them,
+pushes them to the registry inside the cluster and commits the digest the same
+way. Either way the deploy is a commit. How that works is in
+[Deploying From My Laptop Without Breaking GitOps](/blog/deploy-from-laptop-without-breaking-gitops).
 
 ## Networking
 
@@ -223,6 +232,7 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | [draw.io](https://www.drawio.com/) | Diagrams |
 | [NetAlertX](https://netalertx.com/) | Every device on the LAN, and who just showed up |
 | Network view | A UniFi-style map and client list, built from NetAlertX and Prometheus |
+| [zot](https://zotregistry.dev/) | Private image registry for my own apps, so a deploy from my laptop never touches GitHub |
 
 ### The dashboard
 

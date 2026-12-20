@@ -1,0 +1,238 @@
+---
+title: Deploying From My Laptop Without Breaking GitOps
+slug: deploy-from-laptop-without-breaking-gitops
+publishedAt: '2026-12-20'
+summary: >-
+  My apps reached the homelab only through a pull request, CI and GHCR, which
+  took anything from eight minutes to three hours. A local deploy script, a
+  guard for database migrations, and a private registry inside the cluster got
+  it down to under a minute, and every deploy is still a git commit.
+tags:
+  - Infrastructure
+  - Kubernetes
+  - Self-Hosted
+published: false
+status: draft
+repos:
+  homelab: 6032858
+repo_paths:
+  homelab:
+    - cluster/apps/registry.yaml
+    - cluster/apps/forge-secret.yaml
+---
+
+The homelab is where I test my own apps. So it bothered me that the only way to
+get a change onto it was the same road as a release: open a pull request, wait
+for CI on the station runner, merge, wait for the `Publish Homelab Images`
+workflow to build and push to GHCR, then wait for it to commit the new digest
+into my homelab repo, where Flux picks it up.
+
+Here is how long that last workflow alone took over the last week:
+
+| Run | Created to finished |
+|---|---|
+| Dec 20 | 8 min |
+| Dec 17 | 2 h 44 min |
+| Dec 17 | 2 h 8 min |
+| Dec 14 | 35 min |
+| Dec 13 | 55 min |
+
+Most of that is queueing behind other jobs on one runner, not compiling. Eight
+minutes is what it costs when nothing else is in line.
+
+What I wanted was to deploy straight from a checkout. What I didn't want was to
+break GitOps to get it.
+
+## The rule I didn't want to break
+
+GitOps only has one rule that matters to me: the cluster never changes without
+a commit. Flux reconciles from git, so I can read every deploy in the log and
+undo any of them with `git revert`.
+
+That rules out the obvious shortcuts. `kubectl set image` changes the cluster
+behind git's back, and Flux undoes it on the next sync. Suspending Flux works
+until I forget to resume it. Pushing manifests as an OCI artifact keeps the
+cluster declarative, but the source of truth leaves git.
+
+So the shortcut has to skip the pull request and CI, not the commit.
+
+## The script
+
+`scripts/deploy-local.sh` in the app repo does what the workflow does, from my
+machine:
+
+<Terminal lines={[
+  "$ scripts/deploy-local.sh sokoni-web",
+  "==> Deploying 582818c (feat/deploy-local): sokoni-web",
+  "==> Building sokoni-web",
+  "==> Pinned in eduuh/homelab 4ef23c6; Flux rolls it out."
+]} />
+
+It refuses to run on uncommitted changes, because the image tag is the commit
+it was built from. It builds the images the same way CI does, pushes them, and
+then runs the same `pin-homelab-images.sh` CI runs to write the digest into a
+fresh clone of the homelab repo. Then it commits and pushes that.
+
+Reusing the pin script mattered more than I expected. It already carries CI's
+ordering guard: it refuses a commit that doesn't contain the one already
+deployed, and it skips one that is older. A branch deploy that forgot to rebase
+fails loudly instead of quietly rolling the app back.
+
+The next merge to `main` replaces whatever I deployed by hand. For a test
+environment, that's the behaviour I want.
+
+## The part that can't be undone: migrations
+
+The web apps are easy. The API is not, because it runs Entity Framework
+migrations on startup against the `tracker` database. That database also holds
+my real task list, so "it's only the test environment" stops being true the
+moment a migration runs.
+
+Two things can go wrong with a laptop deploy that can't go wrong with a merge.
+I can deploy a branch with a migration, then rewrite that migration before
+merging, and the database is left with a schema and a history row that `main`
+has never heard of. Or I can ship a destructive migration nobody reviewed.
+
+So before the script builds the API, it compares migrations between the commit
+the homelab runs and the one I'm deploying:
+
+```bash
+edited=$(migrations_between "$deployed" "$sha" --no-renames --diff-filter=MD)
+added=$(migrations_between "$deployed" "$sha" --diff-filter=A)
+```
+
+An edited or deleted migration that has already run is refused outright. New
+ones go through the expand/contract check the repo already uses for pull
+requests, which stops drops, renames and `AlterColumn` unless I say this is the
+contract step. Then it asks me, dumps the database with `pg_dump`, and writes
+the SQL that would undo the new migrations.
+
+That last step is the one I like. EF can generate a downgrade script between
+any two migrations:
+
+```bash
+dotnet ef migrations script "$newest" "$target" --idempotent \
+  --context "$context" --project "$project" --startup-project apps/api-host
+```
+
+The script does it per database context, from the newest new migration back to
+the newest one the deployed commit has. It does it at deploy time, from the
+code that has the migrations, so rolling back later doesn't need the branch
+checked out. `--idempotent` wraps each step in a check against
+`__EFMigrationsHistory`, so it only undoes what actually ran:
+
+```sql
+DO $EF$
+BEGIN
+    IF EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261126204500_AddChallengePace') THEN
+    ALTER TABLE typing.challenges DROP COLUMN pace;
+    END IF;
+END $EF$;
+```
+
+`deploy-local.sh --rollback-migrations` pins the API back to the image it
+replaced, waits until Flux is running it, then feeds that SQL to `psql`. The
+order matters: the old code runs fine against the newer schema, because
+migrations are additive, but the new code would break against the old one.
+
+<Callout type="warning">
+EF writes its script with a UTF-8 byte order mark. `psql` reads the mark as
+part of the first statement and fails on it, so the script strips it before
+saving.
+</Callout>
+
+I tested this path with a dry run against a copy of the homelab repo pinned to
+an older commit. It found the two migrations added since and produced the SQL
+above. I haven't run a real migration rollback against the cluster yet.
+
+## Why is GitHub still in this?
+
+The first real deploy failed at the push:
+
+```text
+ERROR: failed to push ghcr.io/eduuh/sokoni-web:latest: denied: permission_denied:
+The token provided does not match expected scopes.
+```
+
+My GitHub token couldn't publish packages. Fixing that took one
+`gh auth refresh`, but it raised the obvious question. I'd skipped the pull
+request and the workflow, and the image still went to GitHub and back so a
+cluster in the next room could pull it.
+
+So the homelab got its own registry.
+
+## A registry in the cluster
+
+It's [zot](https://zotregistry.dev/), a single binary that stores images in
+plain OCI layout. One Deployment, a 30 GiB Longhorn volume with one replica
+because every image in it can be rebuilt from git, and an ingress at
+`registry.eduuh.com` behind the same wildcard certificate as everything else.
+
+Two details in the ingress matter for a registry and nothing else I run:
+
+```yaml
+annotations:
+  nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+```
+
+Image layers are big, and the default body limit would reject them.
+
+Pushing and pulling both need a password. It lives in 1Password, and an
+`ExternalSecret` turns it into the htpasswd file zot reads:
+
+```yaml
+template:
+  data:
+    htpasswd: '{{ htpasswd .username .password "bcrypt" }}'
+```
+
+The first version had `{{ htpasswd .username .password }}` and the Secret never
+rendered. The error was clear once I found it:
+
+```text
+wrong number of args for htpasswd: want 3 got 2
+```
+
+External Secrets' `htpasswd` wants the hash type as well.
+
+The pods pull with the secret they already used for GHCR. It now carries
+credentials for both registries, so no deployment needed a new
+`imagePullSecrets` entry.
+
+## Two registries, one manifest line
+
+CI still builds and pushes to GHCR. My laptop now pushes to the homelab
+registry. Both write to the same `image:` line in the same manifest.
+
+So the pin script stopped caring where the image lives. It matches any registry
+under my name and writes whichever one the new digest came from:
+
+```bash
+registry=${PIN_REGISTRY:-ghcr.io/$owner}
+any_host="[^[:space:]/]+/${owner}"
+sed -i -E "s#image: ${any_host}/${image}:[^[:space:]]+#image: ${registry}/${image}:${ref}#" "$manifest"
+```
+
+A local deploy moves an app onto `registry.eduuh.com`. The next merge moves it
+back to GHCR. Nobody has to remember which one it's on, because the manifest
+says so.
+
+## What it looks like now
+
+<Terminal lines={[
+  "$ scripts/deploy-local.sh sokoni-web",
+  "==> Deploying 582818c (feat/deploy-local): sokoni-web",
+  "==> Building sokoni-web",
+  "==> Pinned in eduuh/homelab 4ef23c6; Flux rolls it out.",
+  "exit 0 in 14s"
+]} />
+
+Fourteen seconds to build, push and pin. The node pulled the image from the
+registry in 251 ms, and the pod was serving a few seconds later. The earlier
+run through GHCR took about 45 seconds from commit to a ready pod.
+
+That's one small web app with a warm build cache, so it's the best case. The
+API takes longer to build, and I haven't timed it yet. Either way, the big
+saving was never compile time. It was skipping the queue and the pull request,
+and keeping the commit.
