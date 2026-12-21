@@ -1,0 +1,72 @@
+---
+title: 'Atlas: a self-hosted mind map I can hand to an AI'
+slug: self-hosted-atlas
+publishedAt: '2026-11-22'
+summary: >-
+  I open-sourced Atlas, the mind-mapping app I run on my own machine. Typed
+  nodes, a graph database underneath, and an MCP server so Claude can read and
+  edit my maps. It has never had a security audit, so here's how I run it.
+tags:
+  - Self-Hosted
+  - Engineering
+  - Tooling
+published: false
+status: draft
+---
+
+{/* TODO(edd): one or two lines on why you started Atlas, the moment the existing tools stopped working for you. */}
+
+Atlas is the mind-mapping app I run on my own machine. Today it goes public.
+
+<GitHubRepo repo="eduuh/atlas" description="Self-hosted mind mapping. .NET 10 + GraphQL + FalkorDB + React 19. MIT licensed." />
+
+<Callout type="warning">
+**Atlas has never had a security audit.** One person built it, me, and nobody else has reviewed or certified it. Run it on your own network, reach it over a VPN, keep it off the open internet, and don't put anything in it you couldn't stand to leak.
+</Callout>
+
+## What it is
+
+A canvas of nodes and edges. Every node has a type: idea, question, quote, checklist, code, link, image, pro, con, warning, goal. Every node also carries a markdown note, so the map is the outline and the notes hold the detail. Mermaid and D2 blocks in a note render as diagrams inline.
+
+I mostly drive it from the keyboard. <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> opens the command palette, and every action has a shortcut.
+
+A few things it does that I couldn't find together anywhere else:
+
+- **An MCP server is built in.** Claude Code (or Copilot, or Cursor) can read a map, add nodes and restructure branches. I can ask an agent to "map out what we learned debugging this" and watch the nodes appear.
+- **Checklists sync with GitHub and Jira.** Link a checklist item to an issue and its status follows the issue.
+- **Live presence.** Open the same map in two places and edits show up in both, with an avatar for everyone who has it open.
+- **History.** Snapshots, plus a timeline that replays how a map grew.
+
+## Why a graph database
+
+Map titles and settings live in PostgreSQL. The nodes and edges live in [FalkorDB](https://www.falkordb.com/), a graph database that speaks the Redis protocol.
+
+A mind map is a graph, so it lives in one. "Show me everything two hops from this node" and "find the path between these two ideas" turn into one query each, not a recursive SQL CTE. The cost is two stores to back up instead of one. If you only back up Postgres, you get your map titles back and nothing in them.
+
+## Running it yourself
+
+You need Docker:
+
+```bash
+git clone https://github.com/eduuh/atlas.git
+cd atlas
+cp selfhost.env.example .env
+# fill in JWT_SECRET (openssl rand -base64 48) and POSTGRES_PASSWORD
+docker compose -f docker-compose.selfhost.yml up -d --build
+```
+
+Open `http://localhost:1428` and sign up. Then set `REGISTRATION_ENABLED=false` in `.env` and run the `up` command again, so nobody else can make an account.
+
+Login cookies are `Secure` in production, so the browser keeps them only on `https://` or plain `localhost`. To reach Atlas from your phone or another laptop, put TLS in front of it. A VPN like [Tailscale](https://tailscale.com/) with Tailscale Serve gives you both: HTTPS, and a network the public internet can't reach.
+
+## On the security warning
+
+I mean the warning. Atlas does the things I know to do: hashed passwords, rotating refresh tokens, CSRF checks, rate limits, and a refusal to start in production with the development JWT secret. It has a lot of code, though, and that code has only been read by me and the AI agents I paired with. Nobody has pen-tested it.
+
+So treat it like a tool on your LAN, not a service you sign people up for. If you find a hole, please report it privately through [GitHub's security advisories](https://github.com/eduuh/atlas/security/advisories/new) rather than in a public issue.
+
+## What's next
+
+{/* TODO(edd): what you want to build next, or what you'd like help with. The tech-debt list in docs/tech-debt-audit.md is a starting point. */}
+
+The code is MIT licensed. Fork it, self-host it, tell me what breaks.
