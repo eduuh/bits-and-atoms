@@ -1,0 +1,182 @@
+---
+title: The Raspberry Pi That Watches My Inverter
+slug: solar-assistant-raspberry-pi
+publishedAt: '2026-12-13'
+summary: >-
+  One Raspberry Pi sits between a Growatt inverter and the rest of the house. It
+  runs Solar Assistant and a Pi-hole, publishes everything over MQTT, and now
+  has a real name behind the cluster's ingress. Here is the whole setup,
+  including the evening I locked myself out of it.
+image: /images/covers/solar-assistant-raspberry-pi.webp
+imageLight: /images/covers/solar-assistant-raspberry-pi.light.webp
+tags:
+  - Infrastructure
+  - Smart Home
+  - Homelab
+published: false
+status: draft
+series:
+  title: Home Power
+  order: 5
+---
+
+Most of my power setup is software I can rebuild from a git repo. One piece is
+not. It's a Raspberry Pi with a USB cable plugged into the inverter, and
+everything else in the house that knows about solar learns it from that Pi.
+
+This post covers that box: what runs on it, how the rest of the network reaches
+it, and how I recovered it when I forgot its password.
+
+## One cable, one Pi
+
+```
+Growatt SPF/SPE inverter
+        │  USB (CP2102N UART bridge)
+        ▼
+Raspberry Pi 5 — 10.10.0.105
+  ├── Solar Assistant   :80    web UI, MQTT broker
+  └── Pi-hole           :53    DNS for the LAN
+                        :8080  Pi-hole admin
+        │
+        ├── MQTT ──────────► Home Assistant (10.10.0.52)
+        └── HTTP ◄────────── ingress (solar.eduuh.com)
+```
+
+Solar Assistant does the hard part. It talks the inverter's serial protocol over
+USB, keeps its own history, serves a live dashboard, and publishes every reading
+to MQTT. Nothing else in the house talks to the inverter directly.
+
+For how the inverter and the battery agree on who's in charge, see
+[Growatt & SRNE Communication](/blog/growatt-srne-communication).
+
+## Two services, one port 80
+
+The Pi does a second job: it's Pi-hole 1, one of the two DNS servers on the
+LAN. Both apps want port 80. Pi-hole loses quietly, because its default ports
+are marked optional. DNS keeps working and the admin page just disappears behind
+Solar Assistant's dashboard.
+
+The fix is to move Pi-hole's web server to `:8080`, which I wrote up in
+[SSH Keys to a Raspberry Pi](/blog/ssh-keys-to-raspberry-pi). The split is
+permanent and it shows up everywhere downstream:
+
+| Port | What |
+|---|---|
+| `:80` | Solar Assistant |
+| `:8080` | Pi-hole admin and API |
+| `:53` | Pi-hole DNS |
+
+When something on this IP misbehaves, the first question is which of the two
+services owns the port I'm hitting.
+
+## Read-only, over MQTT
+
+Home Assistant never talks to the inverter. It subscribes to Solar Assistant's
+MQTT broker, and Solar Assistant has *Allow setting changes* turned off. Home
+Assistant can read every sensor and change nothing unless I decide otherwise.
+
+That trade-off, and what Home Assistant does with the data, is covered in
+[Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter)
+and [Inverter grid assist](/blog/inverter-grid-assist). For this post the point
+is simpler: if the Pi is down, every solar automation in the house goes blind.
+One of them exists only to tell me that the inverter data has gone stale.
+
+## Giving it a name
+
+Everything else in the homelab has a `*.eduuh.com` name: Proxmox, OPNsense,
+both Pi-holes, Home Assistant. Solar Assistant was the odd one out. Its tile on
+my Glance dashboard linked straight to `http://10.10.0.105`, and I had to
+remember that.
+
+The boxes outside the cluster all get their names the same way: a reverse proxy
+through the cluster's ingress. That takes three small resources: a Service with
+no selector, an EndpointSlice I write by hand with the Pi's IP, and an Ingress.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: solar-external
+  namespace: default
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: solar-external-ipv4
+  namespace: default
+  labels:
+    kubernetes.io/service-name: solar-external
+addressType: IPv4
+ports:
+  - name: http
+    port: 80
+endpoints:
+  - addresses: [10.10.0.105]
+    conditions: { ready: true }
+```
+
+The Ingress uses the shared wildcard certificate. It needs one setting that
+most of the other hosts don't:
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+```
+
+Solar Assistant is a Phoenix LiveView app. The dashboard updates over a long-lived
+WebSocket, and ingress-nginx's default 60-second timeout drops it every minute.
+The page then reconnects and flickers. Proxmox needs the same setting for its
+console, for the same reason.
+
+<Callout type="warning" title="Not ExternalName">
+
+The tempting shortcut is a `type: ExternalName` Service pointing at the IP.
+ExternalName expects a DNS name. Older ingress-nginx happened to pass an IP
+through, and newer versions resolve it properly and return 503.
+
+</Callout>
+
+I checked two things through the new name before committing it: the sign-in page
+returned `200`, and `/live/websocket` upgraded with `101`. No DNS change was
+needed. The Pi-holes already send every `*.eduuh.com` name to the ingress.
+
+That leads to a fun loop. The name `solar.eduuh.com` is resolved by a Pi-hole
+running on the same Pi it points to.
+
+## The evening I locked myself out
+
+The first time I opened the new URL I hit a sign-in page and didn't have the
+password. Solar Assistant's local password protects the dashboard you reach on
+the LAN, and I had set it once, a long time ago, and stored it nowhere.
+
+Recovery goes through the device's registration with solar-assistant.io:
+
+1. On the sign-in page, choose **Forgot password**. It links to a reset page
+   for your site on solar-assistant.io.
+2. Sign in there with the account the Pi is registered to, and copy the reset
+   token.
+3. Paste the token back into the Pi's form and set a new local password.
+
+The online account is the root of trust. Losing the local password is an
+inconvenience. Losing the solar-assistant.io login would be a real problem. The
+new password went into my password manager straight away.
+
+## What I'd tell myself before buying the Pi
+
+- **It's a single point of failure, and it's fine that it is.** If the Pi dies,
+  the inverter keeps running the house. I lose visibility, not power.
+- **Write down which service owns which port** before putting a second service
+  on the box.
+- **Give it a name early.** An IP that only I remember isn't documentation.
+- **Store the password on day one,** along with which online account can reset
+  it.
+
+The Pi is the least interesting part of the system to look at, and most of
+the rest depends on it.
