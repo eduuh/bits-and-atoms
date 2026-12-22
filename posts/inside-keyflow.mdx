@@ -1,0 +1,277 @@
+---
+title: 'Inside keyflow: a Remapper and the Designer That Builds Its Layouts'
+slug: inside-keyflow
+publishedAt: '2026-12-18'
+summary: >-
+  How keyflow turns one JSON file into a keyboard layout: a five-step processor
+  pipeline for every key press, golden tests that pin its behaviour, and a web
+  designer that edits the same JSON with platform overrides for Linux, Windows
+  and macOS.
+image: /images/covers/inside-keyflow.webp
+imageLight: /images/covers/inside-keyflow.light.webp
+tags:
+  - Keyboards
+  - Engineering
+published: false
+status: draft
+series:
+  title: My Keyboard Journey
+  order: 10
+repos:
+  keyflow: 'c066e44'
+---
+
+My [last post](/blog/my-keyboard-layout) was about the layout: what each key
+types on Eduuh-DH. This one is about the machinery underneath it. Every key I
+press goes through a small C++ program called keyflow before the OS sees it.
+The layout it applies is one JSON file, and a web designer edits that file.
+
+I wrote both so the layout follows me to whatever keyboard is plugged in,
+without flashing firmware.
+
+<GitHubRepo repo="eduuh/keyflow" description="Keyboard remapper with JSON layouts, layers, combos and a visual config designer. Eduuh-DH ships as the default config." />
+
+## One file is the whole layout
+
+A keyflow config is small. This one turns Caps Lock into Ctrl and puts Vim
+arrows on a Right Alt layer:
+
+```json
+{
+  "version": "1.0",
+  "remapping": { "CapsLock": "LeftCtrl" },
+  "layers": [
+    {
+      "name": "Vim Nav",
+      "triggers": ["RightAlt"],
+      "mappings": {
+        "H": "LeftArrow",
+        "J": "DownArrow",
+        "K": "UpArrow",
+        "L": "RightArrow"
+      }
+    }
+  ]
+}
+```
+
+There are four ideas in the format, and the whole of Eduuh-DH is built from
+them:
+
+- **remapping**: one physical key always sends another.
+- **layers**: while a trigger is held, keys send something else.
+- **noModCombos**: a key sends a different key, but only when no modifier is
+  held. This is how my number row types symbols while `Shift+2` still gives `2`.
+- **customModifiers**: any key, like Left Win or Space, can become a layer
+  trigger.
+
+On top of that sits `platformOverrides`, which I'll come back to with the
+designer.
+
+## How a key press moves through keyflow
+
+On Windows keyflow sits on the [Interception](https://github.com/oblitum/Interception)
+driver. On Linux it grabs the keyboard with libevdev and writes keys back out
+through a virtual uinput device. Either way, what reaches my code is a scancode,
+a press or release, and nothing else.
+
+<div className="dark:hidden">
+
+![An assembly line of five stations: a keycap token moves along it and changes shape at one station](/images/inside-keyflow/pipeline.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![An assembly line of five stations: a keycap token moves along it and changes shape at one station](/images/inside-keyflow/pipeline.webp)
+
+</div>
+
+Each event goes down a pipeline. A processor reads the event, may change it,
+and either passes it on or stops the chain:
+
+```cpp
+class IProcessor {
+  public:
+    virtual ~IProcessor() = default;
+    // true: continue down the pipeline, false: stop here
+    [[nodiscard]] virtual bool process(Context& ctx) = 0;
+};
+```
+
+The config decides which processors exist. With the full Eduuh-DH config there
+are five, always in this order:
+
+| Step | Processor | What it does |
+|---|---|---|
+| 1 | `Rewire` | Applies plain remaps: Caps Lock to Shift, Shift to Ctrl |
+| 2 | `ModifierTracker` | Keeps a bitmask of which modifiers and custom modifiers are held |
+| 3 | `ComboAdvanced` | Matches layer mappings and no-modifier combos against that bitmask |
+| 4 | `LayerTriggerBlocker` | Swallows the trigger key itself, so Right Alt alone never reaches an app |
+| 5 | `CapsLockBlocker` | Drops Caps Lock if the config disables it |
+
+A config with no layers gets no `ModifierTracker` and no `ComboAdvanced`. The
+order matters: remapping runs first, so a layer sees the key *after* its base
+remap.
+
+The pipeline returns one result: pass, drop, or replace with a scancode,
+plus a flag to inject Shift. Injected Shift is how a layer can type `@` on a
+physical Q without me holding Shift. The context object is reused for every
+key, so there are no allocations on the hot path.
+
+### The edges that took the longest
+
+Most of the bugs were in timing, not mapping. A few cases that each broke at
+least once:
+
+- Releasing the layer trigger *before* the key. The arrow must still be
+  released as an arrow, or the OS thinks it is held forever.
+- Switching layers while a key is held down.
+- Two different physical keys that produce the same output.
+- Holding Shift and pressing a no-modifier combo key. `Shift+2` must stay
+  `Shift+2`, not turn into `Shift+[`.
+
+## Golden tests lock the behaviour
+
+Unit tests covered single processors, but I kept breaking things in the gaps
+between them. So the pipeline now has golden tests. One test builds the real
+pipeline from the real config and writes every behaviour it can enumerate to a
+text file, one per platform. A line looks like this:
+
+```text
+layer:Arrows and Symbols Layer:RALT:K kind=LayerMapping in=0025 out=E04B shift=0
+```
+
+Physical K (`0025`) on the Right Alt layer sends Left Arrow (`E04B`). Next to
+the behaviour list there are scripted key sequences, the tricky cases above:
+
+```text
+layer-trigger-released-first: [PE038 -> -] [P0025 -> PE04B] [RE038 -> -] [R0025 -> RE04B]
+```
+
+Press Right Alt, swallowed. Press K, Left Arrow goes out. Release Right Alt
+first, swallowed. Release K, and Left Arrow is released. Any change to the
+pipeline that moves one of these lines shows up as a diff in review.
+
+## Kids mode
+
+Press `F12` and keyflow swallows every key press until `F12` comes again, so
+small hands on the keyboard type nothing. Releases still pass through, so a key
+held when the lock engages doesn't get stuck down.
+
+## The designer: building a layout without writing JSON
+
+Editing JSON by hand works until the config has four layers and three
+platforms. So keyflow has a [web designer](https://eduuh.github.io/keyflow/),
+built with Next.js, React and Zustand. It runs entirely in the browser.
+
+<div className="dark:hidden">
+
+![The keyflow designer with Eduuh-DH loaded: four layer tabs, a full keyboard with output legends, and layer badges on each key](/images/inside-keyflow/designer-base.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![The keyflow designer with Eduuh-DH loaded: four layer tabs, a full keyboard with output legends, and layer badges on each key](/images/inside-keyflow/designer-base.webp)
+
+</div>
+
+Each key shows the physical key in the corner and its output in the middle. The
+small coloured badges underneath are layer bindings. Each layer is a tab with
+its trigger and a count of mappings. The **Layouts** button loads Eduuh-DH
+from the community list, so you can start from mine.
+
+### Pick a key, pick an output
+
+Click a key and the inspector shows what it does in the current layer. Below
+it are tabs for letters, digits, symbols, Shift symbols, modifiers and
+navigation keys. Click one and it's mapped.
+
+<div className="dark:hidden">
+
+![The mapping inspector editing physical H on the BASE layer, which outputs a slash, with a grid of letters to pick from](/images/inside-keyflow/designer-inspector.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![The mapping inspector editing physical H on the BASE layer, which outputs a slash, with a grid of letters to pick from](/images/inside-keyflow/designer-inspector.webp)
+
+</div>
+
+Here I've selected physical H, which types `/` on my layout. Shift mappings
+are only offered inside layers, because that's the only place keyflow can run
+them.
+
+### One layout, three operating systems
+
+This was the hardest part to get right. I use the same layout on Windows and
+Linux, but a handful of keys need to differ. The editing environment switch at
+the top picks **Shared**, **Linux**, **Windows** or **macOS**.
+
+<div className="dark:hidden">
+
+![The designer in the Linux environment: section chips show key remaps overridden, while combos, layers and Caps Lock are inherited from Shared](/images/inside-keyflow/designer-linux.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![The designer in the Linux environment: section chips show key remaps overridden, while combos, layers and Caps Lock are inherited from Shared](/images/inside-keyflow/designer-linux.webp)
+
+</div>
+
+Shared is the base. Picking Linux shows the merged result keyflow will run on
+Linux, and any edit goes into that platform's override. The chips show which
+sections are overridden and which are inherited. The merge rules are simple on
+purpose:
+
+- Remaps merge key by key. Clearing an override brings the Shared binding back.
+- Layers, combos and custom modifiers replace the whole Shared list. Editing an
+  inherited list copies it first, so Shared is never touched by accident.
+- **Use Shared** drops one section's override; **Reset environment** drops all
+  of them.
+
+The C++ loader applies exactly the same rules, and the designer's TypeScript
+types track the C++ config types. Import a config, export it, and you get the
+same document back, comments and all. A Playwright test checks that round trip.
+
+### Exporting pictures
+
+The pictures of layers in my layout post come out of the designer too. The
+export dialog renders the keyboard with every layer binding and highlights a
+category: letters, numbers, symbols, arrows, function keys.
+
+<div className="dark:hidden">
+
+![The export dialog showing the full Linux layout with every layer binding on each key, and buttons to download one PNG or a zip of all categories](/images/inside-keyflow/designer-export.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![The export dialog showing the full Linux layout with every layer binding on each key, and buttons to download one PNG or a zip of all categories](/images/inside-keyflow/designer-export.webp)
+
+</div>
+
+**Download all (.zip)** gets every category at once. To share a layout, the
+designer can upload it to a GitHub Gist and give you a raw URL, and anyone can
+load that URL back in.
+
+![A keyboard on a drafting table beside a ruler, compass and grid paper, with one key highlighted in green](/images/inside-keyflow/drafting-table.webp)
+
+## Keeping the running config honest
+
+On Linux keyflow runs as a systemd service with a config installed outside the
+repo. That copy can drift from the one I edit. Two small scripts handle it: one
+deploys the repo's config, and a git hook warns after a pull or checkout when
+the installed config no longer matches. keyflow's key names are physical US
+positions, so the installer also warns when the system keyboard layout isn't
+US, before it confuses anyone.
+
+## What's next
+
+Windows is where keyflow is solid. Linux is still marked experimental. macOS only runs the tests. The designer
+covers the main ANSI block well. Function keys, the numpad and media keys work
+in JSON but are second-class in the editor.
+
+If you want to try it, open the [designer](https://eduuh.github.io/keyflow/),
+load Eduuh-DH from **Layouts**, change a key, and download the JSON. Then grab
+a build from the [releases page](https://github.com/eduuh/keyflow/releases) and
+point it at your file.
