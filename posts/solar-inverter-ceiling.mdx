@@ -1,0 +1,193 @@
+---
+title: My Solar Panels Were Fine. The Inverter Only Takes 1.2 kW
+slug: solar-inverter-ceiling
+publishedAt: '2026-12-19'
+summary: >-
+  Four 625 W panels should give about 2 kW at noon. Mine gave about 1, so I
+  assumed half the array was broken and put connectors in a cart. Five months
+  of Solar Assistant data said otherwise: both pairs work, and the inverter's
+  built-in solar charger stops at about 1.2 kW.
+image: /images/covers/solar-inverter-ceiling.webp
+imageLight: /images/covers/solar-inverter-ceiling.light.webp
+tags:
+  - Infrastructure
+  - Smart Home
+published: false
+status: draft
+series:
+  title: Home Power
+  order: 5
+---
+
+Four solar panels sit on my roof, each rated 625 W. That is 2.5 kW of panel.
+At noon the inverter took in about 1 kW.
+
+Half the array looked missing. A loose plug or a dead joint would explain
+that, so I read the labels, worked out what each cable should carry, and
+added a Y-branch connector, ten pairs of MC4 plugs and a crimping tool to a
+cart: KSh 8,289.
+
+I did not need any of it. The panels are fine. The inverter only takes about
+1.2 kW from them, no matter how much the house needs, and the data to prove
+that was sitting in Solar Assistant the whole time.
+
+## What is installed
+
+Everything here is read off the labels. The panel label was photographed on
+12 August 2026, the inverter's on 20 November 2025.
+
+| Part | What |
+|---|---|
+| Panels | 4 × Jinko JKM625N-66HL4M-BDV, bifacial N-type |
+| Per panel | 625 W, 40.88 V and 15.29 A at max power, 49.28 V open circuit, 16.14 A short circuit |
+| Wiring | Two pairs of two in series, the pairs joined in parallel by an MC4 Y-branch |
+| Array | 2.5 kW, about 82 V and 30.6 A at max power, 98.6 V open circuit |
+| Inverter | Growatt SPF 3000TL HVM-24, off-grid, 3000 W, 24 V battery |
+| Inverter solar input | 1 string, MPPT 30–80 V, max 102 V open circuit, **max charge current 50 A** |
+| Battery | 2 × SRNE SR-EOS0EB-24 in parallel: 25.6 V, 100 Ah, 2.56 kWh each, 5.12 kWh in all |
+
+The wiring is the only layout this inverter allows. One pair's open-circuit
+voltage is 98.6 V against a 102 V limit, and panel voltage rises as panels
+cool. Three in series would be about 148 V and four about 197 V, either of
+which would destroy the input. Four in parallel would double the current
+through the same cables for no gain, for reasons the rest of this post makes
+clear.
+
+## Why it looked like a broken pair
+
+Home Assistant records everything the inverter reports (that wiring is in
+[an earlier post](/blog/home-assistant-solar-inverter)). Over the two weeks
+to 18 December 2026, solar averaged 0.8–0.9 kW across each hour from 10:00 to
+13:00. The current between 10:00 and 14:00 averaged 10.9 A in the week to
+18 December. One pair gives about that on a hot day, and both pairs should
+give 25–28 A.
+
+The voltage could not settle it. A pair in series gives the same voltage
+whether one pair is connected or two. Current is what adds up in parallel.
+
+## What Solar Assistant had all along
+
+Solar Assistant runs its charts on a built-in Grafana backed by InfluxDB,
+sampled every few seconds since 8 July 2026. Grafana's legacy data source
+proxy answers InfluxQL directly, so I could ask it exact questions instead of
+reading charts.
+
+**Both pairs work.** One pair cannot push more than about 16 A in standard
+conditions, or about 17.8 A with light on the back of these bifacial panels.
+Solar Assistant recorded the current *holding* above that for 20 minutes at a
+time:
+
+| When | Length | Average current | Voltage | Power |
+|---|---|---|---|---|
+| 29 Jul 2026, from 11:47 | 20 min | 20.4 A | 52.3 V | 1,069 W |
+| 30 Jul 2026, from 12:21 | 21 min | 19.9 A | 52.0 V | 1,033 W |
+
+On 6 December at 12:43 it touched 30.2 A at 40 V, close to the whole array's
+32.3 A short-circuit current. One pair cannot do any of that.
+
+**But the power hardly moves.** Look at the last column: whether the panels
+sat at 40 V, 52 V or 84 V, the power came out at about 1.0–1.2 kW. The
+inverter was moving the panels along their curve to hold a fixed amount of
+power, not taking what they offered.
+
+## The test that settled it
+
+An off-grid inverter cannot export, so it normally takes only what the house
+and battery need. That could explain a ceiling on its own. So I looked only at
+the moments when the inverter was short of power: the house drawing more than
+1 kW, the sun up, and the battery *discharging* to make up the difference.
+
+There were 1,399 such minutes between July and December 2026:
+
+| | Median | Highest |
+|---|---|---|
+| Solar taken | 855 W | **1,165 W** |
+| Panel voltage | 84 V | 91 V |
+
+On 5 August the house drew 2,093 W and the battery was discharging at 43.5 A,
+and solar still came in at 1,150 W. The inverter needed power, the panels had
+it, and it held them at 84 V, above the 80 V top of its own tracking range,
+which is how it takes less.
+
+The ceiling also turns up in the ordinary data. In 8,724 of the 10,227
+five-minute windows with solar above 600 W, the panel voltage was above 78 V.
+For most of the day the panels are being held back.
+
+## Where the ceiling comes from
+
+The inverter's label gives its solar charger a maximum of 50 A, measured on
+the battery side. On a 24 V bank that sits at about 27 V, 50 A is about
+1.35 kW, and a little less arrives from the panels after losses. That matches
+the 1,165 W in the data.
+
+It is not the battery. With solar above 600 W the battery charged at a median
+20–26 A whatever its state of charge, at about 27 V, well below its 28.4 V
+charge setting, and on some days it took up to 48 A. It charges at that rate
+because about 1 kW of solar minus about 300 W of house load leaves roughly
+that much for it.
+
+It is not a setting either. The manual's Program 02 sets the maximum charging
+current (10–80 A on the 24 V model), but in the manual's words, *"If Li is
+selected in Program 5, this program can't be set up."* With a lithium battery
+talking to the inverter, the battery's management system decides.
+
+<Callout type="info">
+Datasheets online for the SPF 3000TL list an MPPT range of 60–115 V and a
+145 V limit. The manual explains the mix-up: those figures belong to the 48 V
+SPF 4000TL and 5000TL. The 24 V model is 30–80 V and 102 V, as on its label.
+</Callout>
+
+## Two things the data turned up
+
+**Solar Assistant's forecast thought the array was 5.1 kW.** Its "Rated power"
+setting said 5100 W, so the forecast was double reality. It is now 2500 W.
+The form saves on Enter: clicking Connect after editing discards the change,
+which is how my first two attempts were lost.
+
+**Its clock was about 12 hours out for part of October and November 2026.**
+Solar in that period is recorded between 16:00 and 02:00 UTC. At first I took
+those readings for night-time sensor glitches. Selecting by solar output
+instead of by hour is what made the analysis hold together.
+
+## What I changed
+
+**Grid-assist gives way to the sun.** A Home Assistant automation (from
+[the grid-assist post](/blog/inverter-grid-assist)) hands heavy loads to the
+grid. In that mode the panels only charge the battery, so a midday kettle
+left solar unused: on 11 December the house drew 1,930 W while solar gave
+626 W. It now stands down while solar is at least 500 W and the battery at
+least 50%, so the panels carry what they can and the battery covers the rest.
+
+**Backups run on solar.** The Longhorn backups ran at 05:00 and the Proxmox
+backups at 03:00 and 04:30, on battery. They now run from 10:00.
+
+## How to get past 1.2 kW
+
+Not with more panels, rewiring or battery: the limit is the charger. The fix
+is a second MPPT charge controller for one pair, charging the battery
+directly. The inverter keeps one pair, which roughly matches its ceiling, and
+the battery collects from both.
+
+The controller needs at least 150 V input, because a pair's open-circuit
+voltage is already 98.6 V, and enough current for one pair at 24 V: about
+1.25 kW ÷ 27 V ≈ 46 A. The battery bank's two packs accept up to 100 A each,
+so the extra charging is well within limits.
+
+On 19 December 2026 the options in Nairobi ran from an SRNE MF4860N15 (60 A,
+150 V) at KSh 13,600 on Jiji to a Victron BlueSolar 150/45 at KSh 34,900 at
+Solar Shop Africa. A controller with an RS485 or VE.Direct port keeps the
+extra solar visible in Home Assistant, which matters: the inverter will not
+count it.
+
+## The tool bag
+
+This started as the first job for a bag of electrical tools I am putting
+together for the house, and the bag got a lesson before it got any tools. The
+clamp meter test I had planned would have shown both pairs at about the same
+current and told me nothing about why. The answer was in data I already had.
+What the bag needs now is for the controller: a DC breaker of about 60 A for
+the battery side, cable sized for 50 A, and MC4 spanners.
+
+## Next
+
+The controller goes in next, and this post gets the before-and-after numbers.
