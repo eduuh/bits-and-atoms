@@ -15,7 +15,7 @@ series:
   title: Home Lab
   order: 1
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - provisioning/nodes
@@ -132,7 +132,7 @@ Two segments:
 | TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, the Pi-hole, the cluster |
 | IOT | `10.30.0.0/24` | Anything I do not trust |
 
-There was a third, OFFICE (`10.20.0.0/24`), with its own port on the Glovary. In December 2026 I moved that port onto the LAN. OFFICE is empty now, and I still have to remove it.
+There was a third, OFFICE (`10.20.0.0/24`), with its own port on the Glovary. In December 2026 I moved that port onto the LAN.
 
 IOT is a black box on purpose. Devices get internet, plus DNS from the Pi-hole,
 and nothing else: no route to the rest of TRUSTED and no access to the firewall's
