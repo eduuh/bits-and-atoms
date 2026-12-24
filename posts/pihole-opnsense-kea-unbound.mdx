@@ -2,9 +2,9 @@
 title: Pi-hole DNS on OPNsense with Kea and Unbound
 slug: pihole-opnsense-kea-unbound
 publishedAt: '2026-12-16'
-updatedAt: '2026-12-18'
+updatedAt: '2026-12-24'
 summary: >-
-  How DHCP points every segment of my network at one Pi-hole, which asks
+  How DHCP points my LAN and IoT segments at one Pi-hole, which asks
   Unbound on OPNsense, which asks Quad9 over TLS. The Kea checkbox,
   the firewall rule order and the dnsmasq lines that make it work.
 image: /images/pihole-opnsense-kea-unbound/cover.webp
@@ -16,7 +16,7 @@ tags:
   - OPNsense
 published: true
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/pihole-dns.md
@@ -25,9 +25,9 @@ repo_paths:
     - cluster/README-DNS.md
 ---
 
-Every device on my network, on every segment, uses Pi-hole for DNS. Nobody
-sets it on a device. DHCP hands it out, and the firewall makes sure a device on
-IOT can reach it and nothing else in TRUSTED.
+Every device on my LAN and IoT segments gets Pi-hole for DNS. Nobody sets it on
+a device. DHCP hands it out, and the firewall makes sure a device on IOT can
+reach it.
 
 [What Pi-hole does on my network](/blog/my-pihole-config) covers why. This post
 is the wiring. Two of the steps fail silently.
@@ -35,7 +35,7 @@ is the wiring. Two of the steps fail silently.
 ## The chain
 
 ```
-device        any segment
+device        TRUSTED or IOT
   -> Pi-hole  10.10.0.106:53   blocks, split horizon for *.eduuh.com
   -> Unbound  10.10.0.1:53     OPNsense, DNSSEC validation
   -> Quad9    9.9.9.9:853      DNS-over-TLS
@@ -45,15 +45,17 @@ Pi-hole sits in front. DHCP points devices at Pi-hole, not at OPNsense, so
 Pi-hole sees the real address of every device that asks, IOT ones included. A
 device that asks Unbound directly skips Pi-hole altogether.
 
-Three segments get this chain:
+Two segments get this chain:
 
 | Segment | Subnet | Resolver handed out |
 |---|---|---|
 | TRUSTED | `10.10.0.0/24` | `10.10.0.106` |
-| OFFICE | `10.20.0.0/24` | `10.10.0.106` |
 | IOT | `10.30.0.0/24` | `10.10.0.106` |
 
 Pi-hole lives on TRUSTED, in LXC container 101 on Proxmox.
+
+My work segment, OFFICE, had Pi-hole too when I ran the older tests below, which
+is why it shows up in them.
 
 ## Kea DHCP: the checkbox that wins
 
@@ -63,9 +65,9 @@ Kea DHCPv4, edit a subnet, and set DNS servers to `10.10.0.106`.
 Above it sits **Auto collect option data**. When it's ticked, OPNsense fills in
 the DNS servers itself every time settings are applied from the GUI, and what
 you typed is gone. Make sure it's unticked, then set the DNS server. Do it on
-every subnet.
+every subnet that should use Pi-hole.
 
-In the saved config each subnet ends up like this:
+In the saved config each of those ends up like this:
 
 ```xml
 <subnet>10.10.0.0/24</subnet>
@@ -74,7 +76,7 @@ In the saved config each subnet ends up like this:
 ```
 
 Clients get it when they renew. Kea's leases here last 4,000 seconds. My laptop
-renewed at 12:10 today, and its lease carries `domain_name_servers =
+renewed at 12:10 on 2026-12-16, and its lease carried `domain_name_servers =
 10.10.0.106` and nothing else.
 
 One reservation is different. Pi-hole's own Kea reservation hands out
@@ -82,22 +84,22 @@ One reservation is different. Pi-hole's own Kea reservation hands out
 
 ## Firewall: one hole, in the right place
 
-TRUSTED is directly attached, so it reaches Pi-hole without any rule. OFFICE
-and IOT are routed through OPNsense, and both block private ranges. Without a
-pass rule, DHCP hands out `10.10.0.106` and every query to it gets dropped.
+TRUSTED is directly attached, so it reaches Pi-hole without any rule. IOT is
+routed through OPNsense, and it blocks private ranges. Without a pass rule,
+DHCP hands out `10.10.0.106` and every query to it gets dropped.
 
 The IOT rules that matter for DNS, in evaluation order, with the others left
 out:
 
 ```
 pass    tcp/udp to (vlan01) port 53      the IOT gateway
-pass    tcp/udp to 10.10.0.106 port 53   Pi-hole, the only hole into TRUSTED
+pass    tcp/udp to 10.10.0.106 port 53   Pi-hole
 block   tcp/udp to any port 53           no other resolver
 block   tcp to any port 853              no DNS-over-TLS either
 block   to 10.0.0.0/8
 ```
 
-OFFICE has the same shape. **Position is the whole mechanism.** The Pi-hole
+**Position is the whole mechanism.** The Pi-hole
 pass has to sit above `block ... port 53` and above the block on `10.0.0.0/8`.
 Put it below either one and it never matches.
 
@@ -105,7 +107,7 @@ The full IOT rule set is in [the firewall post](/blog/opnsense-firewall).
 
 ## Unbound: DNSSEC and DoT
 
-Unbound runs on OPNsense and listens on LAN, IOT and OFFICE. In Services →
+Unbound runs on OPNsense and listens on LAN and IOT. In Services →
 Unbound DNS:
 
 - General: Enable DNSSEC Support ticked.
@@ -128,7 +130,7 @@ and add one under Custom DNS servers:
 
 Then the setting that fails silently. Pi-hole v6 defaults
 `dns.listeningMode` to `LOCAL`, which only answers devices on directly attached
-subnets. TRUSTED works. OFFICE and IOT are routed, so they get no answer at all.
+subnets. TRUSTED works. IOT is routed, so it gets no answer at all.
 In the UI it's under Interface settings: pick **Permit all origins**.
 
 ```toml
@@ -138,8 +140,8 @@ In the UI it's under Interface settings: pick **Permit all origins**.
   dnssec = false        # Unbound already validates
 ```
 
-My other Pi-hole, on the Solar Assistant Pi, sat on `LOCAL`. Its config read
-correctly and the OFFICE firewall rule was in place, and it still ignored every
+My second Pi-hole, on the Solar Assistant Pi and since shut down, sat on `LOCAL`.
+Its config read correctly and the OFFICE firewall rule was in place, and it still ignored every
 OFFICE device. Handing it out there would have sent roughly half of each
 client's lookups to a resolver that never replied.
 
@@ -186,9 +188,9 @@ systemctl restart pihole-FTL
 
 ## Checking it from a real client
 
-A `dig` run on the firewall itself proves nothing about OFFICE or IOT. It never
-passes through their interface rules. So on 2026-08-23 I tested from a network
-namespace that held a real DHCP lease on each segment:
+A `dig` run on the firewall itself proves nothing about a routed segment. It
+never passes through that segment's interface rules. So on 2026-08-23 I tested from a network namespace that held a real DHCP
+lease on each segment:
 
 ```
                         OFFICE 10.20.0.100      IOT 10.30.0.100
@@ -202,7 +204,7 @@ doubleclick.net         0.0.0.0                 0.0.0.0
 The `reachable` line matters most. A test where every line says "blocked"
 proves nothing until one thing is expected to pass and does.
 
-On any client, check what DHCP handed out:
+On any TRUSTED or IOT client, check what DHCP handed out:
 
 ```bash
 resolvectl status | grep "DNS Servers"   # Linux
@@ -221,8 +223,8 @@ and `10.10.0.1#53`. Anything else means some upstream is still ticked.
 
 ## What's still open
 
-DHCP hands out Pi-hole, but each segment can still send DNS to its own gateway.
-Unbound there has no blocklist. From the same 2026-08-23 test:
+DHCP hands out Pi-hole on TRUSTED and IOT, but both can still send DNS to their
+own gateway. Unbound there has no blocklist. From the same 2026-08-23 test:
 
 ```
 dig @10.30.0.1 doubleclick.net   ->  172.217.170.174   (real address)
