@@ -2,7 +2,7 @@
 title: Alerts That Wake the Right Person
 slug: who-gets-woken
 publishedAt: '2026-10-21'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   One notify call in Home Assistant reached every phone in the house, which was
   right for a dying battery and wrong for everything else. Routing by severity,
@@ -19,6 +19,12 @@ series:
   title: Home Assistant
   order: 3
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - Warning alerts go out at high priority, so a dozing phone gets them
+      - The Pi that ran Solar Assistant and Gatus got a different job on 24 December
+    retired:
+      - "`warning` was a normal-priority push."
   - date: '2026-12-16'
     changes:
       - The whole cluster dying is now Gatus's job, on the Solar Assistant Pi, with `nethealth` watching Gatus
@@ -32,7 +38,7 @@ changelog:
       - "Alertmanager had four Discord receivers, all still with `REPLACE_ME` as their webhook URL, so fifteen firing alerts reached no one. `AlertmanagerFailedToSendAlerts` routed into the same broken receiver, and the default receiver had no configs, so Alertmanager dropped anything unmatched. The Discord receivers are gone."
       - "`nethealth` failures used to sit in JSON files nobody read."
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/homeassistant/scripts-notify.yaml
@@ -43,7 +49,7 @@ repo_paths:
 ---
 
 The 20% battery alert in my house is built to break through a silenced phone at
-3am. That's the point of it. At 20% the guard is about to shut the servers down,
+3am. That's the point of it. At 20% the guard is due to shut the servers down,
 and I want to know.
 
 The problem was who else it would wake. Every power alert went out through
@@ -95,8 +101,12 @@ routine traffic automatically. Nobody edits this file to add a household member.
 | Severity | Goes to | How hard it interrupts |
 |---|---|---|
 | `critical` | every phone | breaks through silent and DND |
-| `warning` | my phone | normal push |
+| `warning` | my phone | high-priority push, stays quiet on silent |
 | `info` | my phone | silent |
+
+Warnings used to go out at normal priority. My pushes are set to arrive now or be
+dropped, and a dozing phone doesn't wake for a normal one, so a warning could
+vanish. Since 24 December they go out at high priority, like critical.
 
 I tested it end to end once: a real info-level alert, rendered and
 routed to the one device.
@@ -205,9 +215,9 @@ minutes. Fifteen minutes with no heartbeat and Telegram says alerting is down.
 | anything else | Home Assistant |
 
 n8n runs in the cluster, so it catches Alertmanager dying, not the whole cluster
-dying. That case belongs to Gatus, on the Solar Assistant Pi, outside both the
-cluster and Proxmox. Every minute it checks both nodes, the Kubernetes API and
-the ingress. Three failures in a row push to the same ntfy topic as `nethealth`.
-And `nethealth` checks Gatus, so neither can die quietly.
+dying. That case needs a checker outside both the cluster and Proxmox. The first one I
+built was Gatus on the Solar Assistant Pi, checking every minute. I gave that
+Pi a different job on 24 December. The battery readings came through it too, so
+read the 20% alert at the top as I built it before that.
 
 </Callout>

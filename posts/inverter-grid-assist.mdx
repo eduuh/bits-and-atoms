@@ -2,7 +2,7 @@
 title: Letting the Grid Carry the Washing Machine
 slug: inverter-grid-assist
 publishedAt: '2026-10-09'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   I had Home Assistant switch my inverter to the grid whenever the house pulled
   hard, so the battery could sit out the washing machine. The inverter lied
@@ -19,6 +19,13 @@ series:
   title: Home Power
   order: 4
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - Grid assist engages above 900 W after ten seconds
+      - Solar Assistant, which these automations were built on, stopped running on 24 December
+    retired:
+      - "Grid assist engaged above 900 W after one minute in the repo, while the live automation had been changed back to 1300 W for three minutes."
+      - "For a few hours on 19 December grid assist stood down when solar was at least 500 W and the battery at least 50%."
   - date: '2026-12-16'
     changes:
       - Grid assist now needs mains above 210 V, and a fourth automation moves the house off a grid that sags under 200 V
@@ -35,7 +42,7 @@ changelog:
     retired:
       - "Grid assist engaged when the load went above 1000 W, and the gap between 600 W and 1000 W was the hysteresis. The threshold is 1300 W now."
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/homeassistant/automations-inverter.yaml
@@ -54,8 +61,8 @@ That took three commits over three days.
 
 ## Solar Assistant couldn't do it
 
-The obvious place for this rule is Solar Assistant, the Pi that already talks to
-the inverter. It has a rule table. But that table can only trigger on time,
+The obvious place for this rule was Solar Assistant, the Pi that already talked
+to the inverter. It has a rule table. But that table can only trigger on time,
 battery state of charge, battery voltage, grid voltage, grid frequency and PV
 forecast.
 
@@ -130,7 +137,7 @@ switch isn't free. The automations got a gap and a wait on each side:
 
 | Automation | Trigger | Does |
 |---|---|---|
-| `inverter_grid_assist_high_load` | load above 900 W for 1 minute, grid above 210 V | Utility first |
+| `inverter_grid_assist_high_load` | load above 900 W for 10 seconds, grid above 210 V | Utility first |
 | `inverter_back_to_battery` | load below 600 W for 5 minutes, or grid absent | Solar/Battery/Utility |
 | `inverter_mode_reconcile` | every 10 minutes, and on startup | puts the right mode back |
 | `inverter_avoid_sagging_grid` | grid between 50 V and 200 V for 1 minute | Solar/Battery/Utility, and tells me |
@@ -142,7 +149,7 @@ sbu: "Solar/Battery/Utility\nbattery carries the house"
 uf: "Utility first\ngrid carries the house,\nsolar charges the bank"
 rec: "Reconciler\nevery 10 minutes" {shape: hexagon}
 
-sbu -> uf: "load above 900 W for 1 min,\ngrid above 210 V"
+sbu -> uf: "load above 900 W for 10 s,\ngrid above 210 V"
 uf -> sbu: "load below 600 W for 5 min,\nor grid gone"
 uf -> sbu: "grid under 200 V for 1 min"
 rec -> sbu: "restores only:\nload below 400 W,\ngrid gone or under 200 V" {style.stroke-dash: 4}
@@ -172,7 +179,7 @@ The second half of that log is the one I care about. The load never crossed 600
 on the way down, so `inverter_back_to_battery` never fired. The reconciler is
 what put the house back. That's the exact failure it was written for.
 
-The high-side dwell was one minute. A kettle finishes inside a minute.
+Back then the high-side dwell was one minute. A kettle finishes inside a minute.
 
 ## Then something started duty-cycling
 
@@ -216,9 +223,15 @@ became the second line of defence.
 
 In December I went the other way, on purpose: 900 W for one minute. The
 microwave and the kettle run for a couple of minutes, and at 1300 W for three
-minutes they never reached the grid at all. The cost is known. The 90 second
-burst now clears both the threshold and the dwell, so on days that thermostat
-runs, the relay goes back to switching every ten minutes or so. If that turns
+minutes they never reached the grid at all.
+
+That one didn't stick. On 19 December I read the live automation back, and it was
+on 1300 W for three minutes again, changed in the Home Assistant UI while the
+repo still said 900. So I set it once more, and went further: 900 W for ten
+seconds.
+
+The cost is known. The 90 second burst clears both the threshold and the dwell,
+so on days that thermostat runs, the relay goes back to switching every ten minutes or so. If that turns
 out to matter more than a faster hand-off, two minutes is the number that still
 filters the burst.
 
@@ -230,8 +243,9 @@ integration. I'd still rather have the average.
 
 <Callout type="info" title="Update, December 2026: enabled, but silent">
 
-All three automations are still switched on. None has fired since 7 September,
-and the inverter has sat in Solar/Battery/Utility the whole time.
+At the start of December all three automations were still switched on. None had
+fired since 7 September, and the inverter had sat in Solar/Battery/Utility the
+whole time.
 
 ![The automation list in Home Assistant, with the three inverter automations last triggered in early September](/images/ha-automations-2026-12.png)
 
@@ -274,3 +288,11 @@ The reconciler restores on the same 200 V line.
 
 SBU can't stop one thing. Below 20% battery the inverter takes mains whatever
 the voltage. I'd rather that than the servers going down.
+
+<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+
+I stopped running Solar Assistant today, and its Pi does something else now. It
+carried the load reading to Home Assistant and the mode change back to the
+inverter. Read this post as how it worked before that. The automations are still in the repo.
+
+</Callout>
