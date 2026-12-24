@@ -2,23 +2,24 @@
 title: 'From Commit to Live: My Zero-Touch Deployment Pipeline'
 slug: zero-touch-deployment-pipeline
 publishedAt: '2026-05-05'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   How I automated the deployment of this Next.js blog using GitHub Actions and
   Docker.
 image: /images/zero-touch-deployment-pipeline/cover.webp
+imageLight: /images/zero-touch-deployment-pipeline/cover.light.webp
 tags:
   - Infrastructure
   - my-blog
 published: false
 repos:
-  homelab: e16334d
-  wira360: 'cb9c59f'
+  homelab: 1cd24e2
+  wira360: 4244cef
 repo_paths:
   homelab:
     - cluster/apps/blog.yaml
   wira360:
-    - .github/workflows/publish-blog-image.yml
+    - .github/workflows/content-release.yml
     - apps/blog-web/Dockerfile
 ---
 
@@ -31,10 +32,13 @@ I hate manual deployments. They are slow, error-prone, and boring. Here is how I
 3.  **Build:** If tests pass, it builds a Docker image of the Next.js app.
 4.  **Deploy:** The image is pushed to GHCR, and the same workflow commits its `sha-<short>@sha256` pin into `cluster/apps/blog.yaml` in my homelab repo. Flux sees the commit and rolls the new image out.
 
+A new post doesn't need steps 2 to 4 any more. The blog's pod in my homelab runs git-sync, which pulls the posts from `main` every 30 seconds. A new image only gets pinned when the site's code changes.
+
 ## Key Tools
 
 - **GitHub Actions:** The CI/CD runner.
 - **Docker:** Ensuring the environment is consistent from dev to prod.
 - **Flux:** Applies the pinned image from git, so every deploy is a commit I can read and revert.
+- **git-sync:** Keeps the posts in the running pod up to date.
 
 Now, publishing a post is as simple as `git push`.

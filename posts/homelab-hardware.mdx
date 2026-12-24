@@ -2,7 +2,7 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them now.
@@ -15,7 +15,7 @@ series:
   title: Home Lab
   order: 1
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - provisioning/nodes
@@ -23,6 +23,17 @@ repo_paths:
     - docs/network-plan.md
     - network/README.md
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - A ThinkPad P53s joined the cluster as a second worker, and the worker VM is now called `intel-w-desktop`
+      - The AMD box has 40 GB of RAM
+      - The Glovary is down to one NVMe
+      - OFFICE's port joined the LAN, so the network is two segments
+    retired:
+      - "The only other node was the worker VM on my desktop, then called `intel-w-laptopvm`."
+      - "The AMD box had 12.5 GiB of RAM."
+      - "The Glovary's second 1 TB NVMe held a family file share. I retired the share on 20 December 2026 and the disk went into the ThinkPad."
+      - "OFFICE had its own port on the Glovary, nic0, as `10.20.0.0/24`. It started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE reached each other. OFFICE still couldn't reach IOT or the firewall itself, and its DNS went only to the Pi-hole. The port joined the LAN on 18 December 2026."
   - date: '2026-12-16'
     changes:
       - The Glovary's CPU is an N150, not an N100
@@ -47,7 +58,7 @@ changelog:
       - "A photo showed the Dell laptop that became the second node."
 ---
 
-Before diving into software and services, let's talk hardware. My homelab runs on two mini PCs, chosen for their balance of performance, power efficiency, and footprint, plus a worker VM on my desktop.
+Before diving into software and services, let's talk hardware. My homelab runs on two mini PCs, chosen for their balance of performance, power efficiency, and footprint, plus a worker VM on my desktop and a ThinkPad.
 
 ## The firewall and Proxmox host: Glovary
 
@@ -55,18 +66,18 @@ Before diving into software and services, let's talk hardware. My homelab runs o
 
 ![Glovary front panel](/images/Screenshot%202026-01-14%20at%2000.00.18.png)
 
-This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another, and Pi-hole 2 lives in an LXC.
+This Glovary appliance does double duty. Four Intel i226-V 2.5GbE NICs make it a good fit for OPNsense. It runs Proxmox on bare metal, and OPNsense is one of its VMs. Home Assistant is another. Pi-hole 2 lives in an LXC, and so does an image cache that the cluster's nodes pull through.
 
 **Specs:**
 - CPU: Intel N150 (4 cores)
 - RAM: 8 GB
-- Storage: 2x 1 TB NVMe (one for Proxmox and the VMs, one for a family file share)
+- Storage: 1 TB NVMe for Proxmox and the VMs
 - Network: 4x 2.5GbE Intel i226-V
 - Cost: 42,000 KSH
 
 The N150 handles firewall duties with headroom to spare.
 
-The 2 TB HDD from an old TrueNAS pool started out in this box. It now lives in my desktop, station, which exports it over NFS to the cluster. It holds the Longhorn backups and bulk files I can download again. It's one disk with no replica and no backup of its own.
+The 2 TB HDD from an old TrueNAS pool started out in this box. It now lives in my desktop, station, which exports it over NFS to the cluster. It holds the Longhorn backups, database dumps and bulk files I can download again. It's one disk with no replica and no backup of its own.
 
 ## The cluster node: AMD mini PC
 
@@ -76,11 +87,11 @@ The 2 TB HDD from an old TrueNAS pool started out in this box. It now lives in m
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The only other node today is a worker VM on my desktop, `intel-w-laptopvm`.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The other two nodes are workers: a VM on my desktop, `intel-w-desktop`, and a ThinkPad P53s, `intel-w-lenovothinkpad`, with 32 GB of RAM and a 1 TB NVMe.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)
-- RAM: 12.5 GiB
+- RAM: 40 GB (36.1 GiB of it visible to Kubernetes)
 - Storage: ~1 TB
 - Network: 2.5GbE
 - Cost: 40,000 KSH
@@ -94,8 +105,8 @@ The 2.5GbE port matters. Storage traffic between nodes saturates gigabit easily.
 ## Network topology
 
 The Glovary's four NICs are what make this work on one box. Proxmox passes one
-through to OPNsense for WAN. One carries TRUSTED and the IOT VLAN. One is
-OFFICE's own port.
+through to OPNsense for WAN. One carries TRUSTED and the IOT VLAN. One
+puts my desktop on TRUSTED, over the same bridge.
 
 ```
 Internet
@@ -103,7 +114,7 @@ Internet
 ISP ONT (Huawei HG8145V6, ISP-managed over TR-069)
    │
 Glovary ── nic1 → PCI passthrough → OPNsense WAN
-   ├────── nic0 → OPNsense OFFICE 10.20.0.0/24
+   ├────── nic0 → vmbr0 (my desktop, station)
    │
    └────── nic2 → vmbr0 ─┬─ OPNsense LAN   10.10.0.1/24   TRUSTED
                          ├─ Proxmox        10.10.0.2
@@ -114,15 +125,14 @@ Glovary ── nic1 → PCI passthrough → OPNsense WAN
                                               └─ IOT 10.30.0.1/24
 ```
 
-Three segments:
+Two segments:
 
 | Segment | Subnet | What lives there |
 |---|---|---|
 | TRUSTED | `10.10.0.0/24` | Laptops, phones, Proxmox, the Pi-hole, the cluster |
 | IOT | `10.30.0.0/24` | Anything I do not trust |
-| OFFICE | `10.20.0.0/24` | The office |
 
-OFFICE started out cut off from everything. In December 2026 I opened it up, so TRUSTED and OFFICE now reach each other. OFFICE still can't reach IOT or the firewall itself, and its DNS still goes only to the Pi-hole.
+There was a third, OFFICE (`10.20.0.0/24`), with its own port on the Glovary. In December 2026 I moved that port onto the LAN.
 
 IOT is a black box on purpose. Devices get internet, plus DNS from the Pi-hole,
 and nothing else: no route to the rest of TRUSTED and no access to the firewall's
@@ -149,7 +159,7 @@ the thing it claims to verify is worse than no test. It manufactures confidence.
 
 ## Power consumption
 
-Measured at the wall with a smart plug:
+Measured at the wall with a smart plug, before the ThinkPad joined:
 - Idle: ~50W total
 - Under load: 80 to 100W
 

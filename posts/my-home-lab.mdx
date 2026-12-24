@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-20'
+updatedAt: '2026-12-24'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - cluster/apps
@@ -26,6 +26,20 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - A ThinkPad joined as a third node, and the worker VM is now called `intel-w-desktop`
+      - Added Seerr, MeTube, Nextcloud, Postiz, Scriberr and an image cache for the nodes
+      - Media spreads over three volumes, and the Immich volume shrank to 80 GiB
+      - Longhorn backups run at 10:00 in the morning, on solar power
+      - Glance is split into five tabs
+    retired:
+      - "The cluster had two nodes, and the worker VM was called `intel-w-laptopvm`. Its Longhorn disk was 398 GiB."
+      - "The AMD box showed 12.5 GiB of RAM."
+      - "All the media services shared one 400 GiB volume, and a nightly job moved anything already watched onto the HDD."
+      - "Immich had a 150 GiB library volume."
+      - "The Longhorn backups ran every night at 02:00 UTC."
+      - "Glance was one page, grouped into My applications, Open-source, Media, Platform and Home network."
   - date: '2026-12-20'
     changes:
       - Added zot, a private image registry, so my own apps can deploy from my laptop without going through GitHub
@@ -70,14 +84,15 @@ For details on the physical machines, check out [Homelab Hardware](/blog/homelab
 
 ## The hardware
 
-My cluster runs on two nodes today, a bare metal AMD mini PC and a VM on my desktop:
+My cluster runs on three nodes today: a bare metal AMD mini PC, a VM on my desktop and a ThinkPad:
 
 | Node | Role | CPU | RAM | Longhorn disk |
 |------|------|-----|-----|---------------|
-| amd-w-minipc | Control plane, schedulable | 16 cores | 12.5 GiB | 928 GiB |
-| intel-w-laptopvm (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 398 GiB |
+| amd-w-minipc | Control plane, schedulable | 16 cores | 36.1 GiB | 928 GiB |
+| intel-w-desktop (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 951 GiB |
+| intel-w-lenovothinkpad | Worker | 8 threads | 31 GiB | Holds no replicas |
 
-The AMD box sits at `10.10.0.200` and runs the control plane on its own. The worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. One worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. The other is a ThinkPad at `10.10.0.202`, wired, because Talos has no Wi-Fi. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
 
 The network is segmented. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
@@ -146,8 +161,9 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 [Authentik](https://goauthentik.io/) at auth.eduuh.com is the one login. Apps
 with no login of their own sit behind it at the ingress: nginx asks Authentik
 before it passes a request on. That covers Longhorn, Prometheus, Alertmanager,
-NetAlertX, the network view, Paperless-GPT, Sonarr and Bazarr. Paperless and
-Karakeep have a "Sign in with Authentik" button instead, over OIDC.
+NetAlertX, the network view, Paperless-GPT, Sonarr and Bazarr. MeTube, OpenSEO,
+Postiz and Scriberr sit behind it too. Paperless, Karakeep and Nextcloud have an
+Authentik sign-in button instead, over OIDC.
 
 The ingress only guards the front door. Any pod could still call those apps
 through their Service, and Flannel ignores NetworkPolicy. So
@@ -166,7 +182,7 @@ eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
 AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 ```
 
-The cluster doesn't face the internet. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
+The cluster doesn't face the internet, with one exception: a Cloudflare Tunnel that forwards only the MCP endpoints of Forge, one of my own apps. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
 Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the Pi-hole covers the internal names.
 
@@ -174,7 +190,7 @@ Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the P
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-With two nodes, every volume has two healthy replicas, one per node. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every night at 02:00 UTC to NFS on a 2 TB HDD in my desktop, and keeps 7 dailies and 4 weeklies. That desktop also runs the worker VM, so losing it takes one replica and the backups together. The AMD box still holds the other replica. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
+The AMD box and the desktop VM hold the replicas, so a volume with two copies has one on each. The ThinkPad holds none. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every morning at 10:00 to NFS on a 2 TB HDD in my desktop, and keeps 7 dailies and 4 weeklies. They used to run overnight, on the house battery. At 10:00 they run on solar. That desktop also runs the worker VM, so losing it takes one replica and the backups together. The AMD box still holds the other replica. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
 
 I've already had to restore volumes from them.
 
@@ -194,8 +210,10 @@ The usual suspects for a media setup:
 | [Radarr](https://radarr.video/) | Movie automation |
 | [Prowlarr](https://prowlarr.com/) | Indexer management |
 | [Bazarr](https://www.bazarr.media/) | English subtitles, saved next to each video for Jellyfin |
+| [Seerr](https://github.com/seerr-team/seerr) | Requests for films and shows, passed on to Radarr and Sonarr |
+| [MeTube](https://github.com/alexta69/metube) | YouTube downloads, saved to the HDD in my desktop |
 
-All services share a 400 GiB volume with organized directories:
+Downloads land on a 400 GiB volume with organized directories:
 
 ```
 /media/
@@ -206,16 +224,21 @@ All services share a 400 GiB volume with organized directories:
 
 This enables hardlinks. When Sonarr moves a completed download, it's instant. No extra disk space used.
 
+The library also has two more places to grow: `/media-vm`, a 300 GiB volume on the desktop VM, and `/archive`, the 2 TB HDD. Sonarr and Radarr can import onto either, and Jellyfin reads all three. Those two are separate disks, so a file going there is a real copy, not a hardlink.
+
 ### Productivity
 
 | Service | Role |
 |---------|------|
-| [Immich](https://immich.app/) | Self-hosted Google Photos replacement (150 GiB library) |
+| [Immich](https://immich.app/) | Self-hosted Google Photos replacement (80 GiB volume) |
+| [Nextcloud](https://nextcloud.com/) | Files, sync and document editing in the browser |
 | [Paperless-ngx](https://docs.paperless-ngx.com/) | Scanned documents, OCR'd and searchable |
 | [Paperless-GPT](https://github.com/icereed/paperless-gpt) | An LLM suggests titles, tags and correspondents for Paperless |
 | [Karakeep](https://karakeep.app/) | Bookmarks, with a saved copy of each page |
 | [n8n](https://n8n.io/) | Workflow automation |
 | [OpenSEO](https://github.com/every-app/open-seo) | Self-hosted SEO tool, using the DataForSEO API |
+| [Postiz](https://postiz.com/) | Schedules social media posts |
+| [Scriberr](https://github.com/rishikanthc/scriberr) | Turns audio into transcripts and subtitles with Whisper, on the CPU |
 | [Memos](https://usememos.com/) | Lightweight note-taking |
 | [Matrix](https://matrix.org/) + [Element](https://element.io/) | Self-hosted chat |
 | [ntfy](https://ntfy.sh/) | Push notifications to my phone |
@@ -233,14 +256,25 @@ This enables hardlinks. When Sonarr moves a completed download, it's instant. No
 | [NetAlertX](https://netalertx.com/) | Every device on the LAN, and who just showed up |
 | Network view | A UniFi-style map and client list, built from NetAlertX and Prometheus |
 | [zot](https://zotregistry.dev/) | Private image registry for my own apps, so a deploy from my laptop never touches GitHub |
+| Image cache | A second zot, in an LXC on Proxmox. The nodes pull through it, so a pod can move to another node with the internet down |
 
 ### The dashboard
 
 Glance ties everything together:
 
-![Glance in December 2026: every open-source app and media service reporting OK](/images/glance-home-2026-12-18.jpg)
+![Glance's Infra tab on 24 December 2026: three nodes with their CPU, RAM and disk, 40 healthy Longhorn volumes, database backups three hours old, and every platform and home network service reporting OK](/images/glance-infra-2026-12-24.webp)
 
-Service health and response times, grouped into My applications, Open-source, Media, Platform, and Home network. That last group checks the boxes outside the cluster, like Proxmox, OPNsense and the Pi-hole. It's the first thing I check when something feels off.
+It has five tabs:
+
+- **Home**: one status line for alerts, nodes, Flux, backups and certificates, then the apps I open most, the weather and a calendar
+- **Apps**: service health and response times, grouped by what the apps are for
+- **Media**: what's playing, what's new, what's coming up and what's downloading
+- **Infra**: the cluster, backups, Longhorn, Flux and certificates, plus the boxes outside the cluster, like Proxmox, OPNsense and the Pi-hole
+- **Incidents**: alerts firing now, alerts that cleared in the last 7 days, and any failing checks
+
+![Glance's Apps tab on 24 December 2026: apps grouped into products, sites, documents and photos, messaging and publishing, and tools, with Forge API showing an error](/images/glance-apps-2026-12-24.webp)
+
+It's the first thing I check when something feels off.
 
 ## Observability
 
@@ -271,12 +305,17 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Radarr | radarr.eduuh.com | Movie automation |
 | Prowlarr | prowlarr.eduuh.com | Indexers |
 | Bazarr | bazarr.eduuh.com | Subtitles |
+| Seerr | seerr.eduuh.com | Film and show requests |
+| MeTube | metube.eduuh.com | YouTube downloads |
 | Immich | images.eduuh.com | Photos |
+| Nextcloud | nextcloud.eduuh.com | Files and documents |
 | Paperless | paperless.eduuh.com | Documents |
 | Paperless-GPT | paperless-gpt.eduuh.com | Document tagging |
 | Karakeep | karakeep.eduuh.com | Bookmarks |
 | n8n | n8n.eduuh.com | Automation |
 | OpenSEO | seo.eduuh.com | SEO research |
+| Postiz | postiz.eduuh.com | Social media scheduling |
+| Scriberr | scriberr.eduuh.com | Transcription |
 | Memos | memos.eduuh.com | Notes |
 | Element | element.eduuh.com | Chat (Matrix on matrix.eduuh.com) |
 | ntfy | ntfy.eduuh.com | Push server: job-scout and n8n publish to it |
@@ -294,6 +333,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Speedtest Tracker | speedtest.eduuh.com | Internet speed history |
 | Pi-hole | pihole2.eduuh.com | DNS admin |
 | Longhorn | longhorn.eduuh.com | Storage UI |
+| zot | registry.eduuh.com | Image registry |
 
 ## Lessons learned
 
@@ -311,7 +351,7 @@ Monitoring from day one. Adding observability after the fact is painful. Bake it
 
 The current storage setup works, but there's room to grow. A dedicated NAS for large-scale storage and off-cluster backups is the next big move. The spare SSDs waiting for the cluster are in [Homelab Hardware](/blog/homelab-hardware). There's also a 1TB drive earmarked for OS-level operations.
 
-The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Longhorn, and a nightly job moves anything already watched onto the HDD. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
+The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Longhorn, but Sonarr and Radarr can now import straight onto the HDD. Splitting bulk media off the cluster would ease both performance and backups. More capacity also opens the door to self-hosting smart home camera feeds.
 
 ## What's next
 

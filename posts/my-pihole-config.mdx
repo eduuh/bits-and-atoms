@@ -2,13 +2,14 @@
 title: What Pi-hole Does on My Network
 slug: my-pihole-config
 publishedAt: '2026-12-16'
-updatedAt: '2026-12-18'
+updatedAt: '2026-12-24'
 summary: >-
-  Every device on my network that takes DNS from DHCP asks one Pi-hole. In a
-  day that was 67,716 lookups from 29 clients. It blocked 6,500, and only one ad
+  Every device on my LAN and IoT segments that takes DNS from DHCP asks one
+  Pi-hole. In a day that was 67,716 lookups from 29 clients. It blocked 6,500, and only one ad
   server made its top ten. It also answers *.eduuh.com differently inside the
   house, and passes what it can't answer to Unbound, which asks Quad9 over TLS.
 image: /images/my-pihole-config/cover.webp
+imageLight: /images/my-pihole-config/cover.light.webp
 tags:
   - Infrastructure
   - Networking
@@ -18,7 +19,7 @@ series:
   title: Home Lab
   order: 6
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/pihole-dns.md
@@ -40,15 +41,15 @@ and that something is DNS. `github.com` was the name my network asked for most
 that day, 2,427 times. The answer is just a lookup, but whoever gives it sees
 every name every device wants. They also get to pick the answer.
 
-So I made sure there's exactly one of them in the house. Kea DHCP on OPNsense
-hands out `10.10.0.106` as the resolver on every segment: TRUSTED, OFFICE and
-IOT. That's Pi-hole, running in an LXC container on Proxmox. Nobody configures
-anything on a device. Any device that takes its DNS from DHCP is covered.
+So I made sure my own devices all ask the same one. Kea DHCP on OPNsense hands
+out `10.10.0.106` as the resolver on TRUSTED and IOT. That's Pi-hole, running in
+an LXC container on Proxmox. Nobody configures anything on a device. Any device
+on those two that takes its DNS from DHCP is covered.
 
 ## Job one: saying no
 
-Pi-hole has 87,680 domains on its blocklist, all from one list, Steven Black's
-hosts file. When a device asks for one of them, Pi-hole answers `0.0.0.0` and
+Pi-hole had 87,680 domains on its blocklist that day, all from one list, Steven
+Black's hosts file. It's 91,975 now. When a device asks for one of them, Pi-hole answers `0.0.0.0` and
 the device has nowhere to connect.
 
 What it actually blocks is mostly not ads.
@@ -103,8 +104,8 @@ The first version matched the whole of `eduuh.com`. It caught the apex,
 so the blog failed with a certificate error from inside the house. It also
 caught the TXT records cert-manager checks before it asks Let's Encrypt for a
 certificate. That check came back empty, waited forever, and the wildcard
-certificate **expired on 2026-11-20**. Every app behind the ingress uses that
-one certificate.
+certificate **expired on 2026-11-20**. Every `*.eduuh.com` app behind the ingress
+uses that one certificate.
 
 There's no in-cluster DNS stack. One wildcard rule replaced external-dns, an
 etcd StatefulSet and a CoreDNS LoadBalancer.
@@ -133,8 +134,9 @@ somewhere else. It doesn't get rid of it.
 ## Where it falls short
 
 **One Pi-hole is one point of failure.** If `10.10.0.106` stops answering,
-every device in the house loses DNS. I ran two until today. The second one, on
-the Solar Assistant Pi, first refused every OFFICE device. Later it went down,
+every device on TRUSTED and IOT that got it from DHCP loses DNS. I ran two until
+2026-12-16. The second one, on the Solar Assistant Pi, first refused every
+OFFICE device. Later it went down,
 and while it was down every lookup waited on it first. Swapping in any
 other resolver would have broken split horizon, because it wouldn't know about
 `*.eduuh.com`. A resolver that answers differently is worse than none, so I

@@ -2,7 +2,7 @@
 title: What the Model Can See
 slug: home-assistant-mcp
 publishedAt: '2026-10-14'
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-24'
 summary: >-
   Home Assistant's MCP server let Claude read my house, but only the entities
   exposed to Assist. On a fresh install that was five, none of them about
@@ -19,7 +19,7 @@ series:
   title: Home Assistant
   order: 2
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/homeassistant/exposed-entities.md
@@ -80,7 +80,8 @@ to be able to tell me the guard is running. Whether the battery is fine is a
 separate question.
 
 The network group is WAN up, VPN up, WAN latency, VPN latency, data used today,
-and the DNS block rate.
+and the DNS block rate. The two VPN entities are gone since 15 December, when I
+took the VPN off my firewall. The file in git still lists them.
 
 ## What I left out, and why
 
@@ -186,5 +187,13 @@ So the model was seeing roughly what a fresh install would have shown it, plus
 some plugs it could switch. I re-exposed the nineteen on 1 December. The live
 list is now 29: my nineteen, plus ten that crept in, including six smart
 sockets. That's ten I never chose, and a model that can switch off the freezer.
+
+</Callout>
+
+<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+
+I stopped running Solar Assistant today, and the Pi it ran on does something else
+now. The inverter readings and the network numbers reached Home Assistant through
+the MQTT broker on that Pi. Read the list above as what the model could see then.
 
 </Callout>

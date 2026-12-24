@@ -2,12 +2,12 @@
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
 publishedAt: '2026-10-06'
-updatedAt: '2026-12-18'
+updatedAt: '2026-12-24'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
-  that line took a USB id, an mDNS repeater I'm only half happy with, and twelve
-  MQTT entities.
+  that line took a USB id, an mDNS repeater I'm only half happy with, and
+  fourteen MQTT entities.
 image: /images/covers/home-assistant-network.webp
 imageLight: /images/covers/home-assistant-network.light.webp
 tags:
@@ -19,6 +19,15 @@ series:
   title: Home Assistant
   order: 1
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - The Pi that ran Solar Assistant and the MQTT broker has a different job now
+      - The Zigbee coordinator has three plugs on it now
+      - The VM backups run at 10:00 and 11:00, to Proxmox's NVMe and to a disk in my desktop
+      - The OFFICE port moved onto TRUSTED
+    retired:
+      - "The Zigbee coordinator was installed and idle, so the health check guarded a radio that did nothing."
+      - "Both vzdump jobs ran at night on Proxmox, one to each NVMe."
   - date: '2026-12-18'
     changes:
       - Bandwidth is counted per 30-day ISP billing cycle, with download and upload split for the day, so there are 14 entities
@@ -43,7 +52,7 @@ changelog:
       - "When this was first built, IOT got only Pi-hole 2, `10.10.0.106`, from DHCP, with one firewall pass rule for it."
       - "A MikroTik RB2011 split TRUSTED from IOT. It is retired."
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/net-mqtt.sh
@@ -94,8 +103,9 @@ The daily check probes `http://10.10.0.52/` now.
 
 It has a flat 2048 MB with ballooning off.
 
-The disk is 32 GB, and the VM is in both nightly vzdump jobs, one to each NVMe.
-That backs up the VM. Home Assistant's own backup is still the only thing that
+The disk is 32 GB, and the VM is in both daily vzdump jobs. The 10:00 one writes
+to Proxmox's own NVMe, and the 11:00 one goes over NFS to a hard disk in my
+desktop. They run in daylight so solar pays for them. That backs up the VM. Home Assistant's own backup is still the only thing that
 restores its database and add-ons.
 
 ## The Zigbee stick, by USB id
@@ -130,8 +140,10 @@ qm monitor 102 <<< 'info usb' | grep -ci 'skyconnect'
 
 Zero matches is a failure, and failures push to my phone.
 
-It's guarding a radio that isn't doing anything yet. The coordinator
-is installed and idle.
+For months it guarded a radio that wasn't doing anything. Since 18 December
+three metering plugs hang off it: the water pump, the inverter's grid feed and
+the inverter bypass. An automation keeps all three on. If I switch one off by
+hand, it stays off for an hour at most.
 
 ## Discovery across the wall
 
@@ -157,7 +169,8 @@ adding every device to Home Assistant by IP. I took the trade.
 
 </Callout>
 
-OFFICE (`10.20.0.0/24`), the work segment, is deliberately left out.
+OFFICE (`10.20.0.0/24`), the work segment, is deliberately left out. On
+18 December I moved its port onto TRUSTED.
 
 IOT gets the Pi-hole, `10.10.0.106`, from DHCP, with a firewall pass rule for it
 on port 53.
@@ -171,7 +184,8 @@ None of it was anywhere I'd look.
 The [solar post](/blog/home-assistant-solar-inverter) already put an MQTT broker
 in the middle of the house, with Home Assistant building entities from discovery
 messages. So `net-mqtt.sh` runs on Proxmox every 5 minutes and publishes to the
-same broker. No HACS, and no YAML edited inside HAOS.
+same broker. No HACS, and no YAML edited inside HAOS. That broker ran on the
+Solar Assistant Pi, until I gave the Pi a different job on 24 December.
 
 | Source | Entities |
 |---|---|
@@ -212,7 +226,7 @@ only at install. A broker restart once wiped them, also in
 The gateway resolver on `10.30.0.1` still answers unfiltered, so a device that
 hardcodes its gateway as DNS skips the blocklists. The DNS numbers count
 Pi-hole 2, which since 16 December is the only Pi-hole. The VM
-has a backup on two disks in the same box, and nothing off-site.
+has backups on two machines in the same house, and nothing off-site.
 
 <Callout type="info" title="Update, December 2026">
 
@@ -229,6 +243,9 @@ A few things moved after this went up.
 - Surfshark came off OPNsense on 15 December. The VPN entities went with it.
   `net-mqtt.sh` now publishes empty discovery documents for them, which deletes
   them from Home Assistant.
+- I stopped running Solar Assistant on 24 December and gave its Pi a different job.
+  The MQTT broker was on it, so the MQTT part of this post describes the setup
+  before that.
 
 Here's a day of the network entities in December, WAN against the VPN tunnel, before the tunnel went:
 

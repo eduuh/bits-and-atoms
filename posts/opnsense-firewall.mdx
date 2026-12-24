@@ -2,7 +2,7 @@
 title: Opnsense - Firewall
 slug: opnsense-firewall
 publishedAt: '2026-03-04'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   The rules that seal my IoT segment, in the order they have to be written, and
   the two that look redundant until you understand what they are for.
@@ -16,6 +16,10 @@ series:
   title: Home Lab
   order: 4
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - The firewall picture shows one Pi-hole, not two
+      - The rule list is described as the rules every IoT device gets
   - date: '2026-12-16'
     changes:
       - IoT DNS goes to one Pi-hole, 10.10.0.106. The Pi at 10.10.0.105 stopped serving DNS and its pass rule is gone
@@ -31,7 +35,7 @@ changelog:
       - "This post was first a sketch of rules I intended to write. The real ones came out shaped differently, mostly because writing tests for them showed the plan had holes."
       - "The plan called for aliases `IoT_Devices`, `Trusted_PCs` and `Blocked_Countries`. None of them were built."
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/plain/opnsense.txt
@@ -44,12 +48,12 @@ Routing moves packets. The firewall decides *which* packets are allowed to move.
 
 <div className="dark:hidden">
 
-![IoT devices hit a firewall wall; only DNS to two Pi-holes and traffic to the internet get through](/images/iot-firewall.light.webp)
+![IoT devices hit a firewall wall; only DNS to one Pi-hole and traffic to the internet get through](/images/iot-firewall.light.webp)
 
 </div>
 <div className="hidden dark:block">
 
-![IoT devices hit a firewall wall; only DNS to two Pi-holes and traffic to the internet get through](/images/iot-firewall.webp)
+![IoT devices hit a firewall wall; only DNS to one Pi-hole and traffic to the internet get through](/images/iot-firewall.webp)
 
 </div>
 
@@ -57,7 +61,7 @@ Nothing leaves the IoT segment unless a rule says so. But "default deny" on the
 interface is not the whole boundary. A few of the important rules are *blocks* sitting between passes, and
 their position in the list is the entire point.
 
-Here is the live rule set on the IoT interface, in evaluation order:
+Here are the rules every device on the IoT interface gets, in evaluation order:
 
 ```
 block   from 10.30.0.0/24 arriving on any other interface   # antispoof
@@ -66,7 +70,7 @@ pass    DNS   to (vlan01)          — the IoT gateway address
 pass    NTP   to (vlan01)
 block   to (self)                  — every OTHER firewall address
 block   to (vlan01:network)        — device-to-device, inside the segment
-pass    DNS   to 10.10.0.106       — the Pi-hole, the only hole into TRUSTED
+pass    DNS   to 10.10.0.106       — the Pi-hole
 block   DNS   to anywhere          — tcp/udp 53, and tcp 853 for DoT
 block   to 10.0.0.0/8
 block   to 172.16.0.0/12
@@ -75,8 +79,8 @@ block   to doh_resolvers           — any port
 pass    to anywhere                — the internet
 ```
 
-DHCP hands IoT devices the Pi-hole as their resolver, so that DNS pass is the
-only way into TRUSTED. The rules block every other private range.
+DHCP hands IoT devices the Pi-hole as their resolver, so that DNS pass is how
+they reach it on TRUSTED. The rules block every other private range.
 What is left is the internet, which is the only thing an IoT device is supposed
 to reach.
 

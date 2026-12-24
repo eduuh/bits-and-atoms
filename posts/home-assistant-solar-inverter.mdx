@@ -2,7 +2,7 @@
 title: Wiring Home Assistant Into My Solar Inverter
 slug: home-assistant-solar-inverter
 publishedAt: '2026-08-14'
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-24'
 summary: >-
   A Growatt inverter, a Raspberry Pi running Solar Assistant, and Home Assistant
   on Proxmox. Bridging them took an MQTT broker, a form that silently discarded
@@ -18,6 +18,18 @@ series:
   title: Home Power
   order: 3
 changelog:
+  - date: '2026-12-24'
+    changes:
+      - Solar Assistant stopped running on 24 December and its Pi has a different job now, so this post describes the setup before that
+      - The water pump is on a Zigbee plug, and grid consumption counts four sources
+      - The two Kubernetes nodes the guard was built for are the ones that hold Longhorn's replicas
+      - IoT devices can reach one Pi-hole on the trusted VLAN
+      - The guard's wake-up alarm is described next to the BIOS setting
+    retired:
+      - "The end state was a live link: Home Assistant read everything about the power system over MQTT and could write one setting."
+      - "The IoT segment could reach DNS on two Pi-holes, and the Solar Assistant Pi was one of them."
+      - "The backup script reached the Pi for Pi-hole, and backing up Solar Assistant's MQTT configuration was the next job."
+      - "The water pump was a Wi-Fi socket with its own template sensor, one of four."
   - date: '2026-12-16'
     changes:
       - The power guard now shuts the two Kubernetes nodes down before it stops anything on the host
@@ -37,7 +49,7 @@ changelog:
       - "Solar Assistant's `Allow setting changes` stayed off at first, so the worst a bad automation could do was draw a misleading graph."
       - "The Pi had no SSH key for my config-backup script, so the script could not reach it at all."
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - network/power-guard.sh
@@ -58,6 +70,14 @@ The end state: 59 entities, live inverter telemetry, and a Home Assistant that
 reads everything about my power system and changes one setting on purpose.
 
 ![Home Assistant showing the Growatt inverter with live sensor values](/images/ha-growatt-device.jpg)
+
+<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+
+I stopped running Solar Assistant today, and the Pi does something else now. It was
+what talked to the inverter, and it ran the MQTT broker. Read the rest of this post
+as how it worked before that. The code is all still in my homelab repo.
+
+</Callout>
 
 ## The pieces
 
@@ -145,10 +165,10 @@ Solar Assistant has a setting called **Allow setting changes**. Turn it on and
 Home Assistant can write to the inverter: charge priority, voltage limits,
 output source.
 
-It's on, for one job I actually wanted: switching the output source priority
+I had it on, for one job I actually wanted: switching the output source priority
 when the house pulls hard. That's in
 [Letting the Grid Carry the Washing Machine](/blog/inverter-grid-assist).
-Nothing else in my automations writes to the inverter.
+Nothing else in my automations wrote to the inverter.
 
 The reasoning is about failure modes, not trust. An automation bug that turns a
 light on at the wrong hour is an annoyance. An automation bug that changes the
@@ -168,6 +188,12 @@ Home Assistant's energy dashboard needs cumulative kWh sensors with
 | Solar production | `PV energy` |
 | Battery charge | `Battery energy in` |
 | Battery discharge | `Battery energy out` |
+
+Grid consumption grew in December. Three Zigbee metering plugs showed me energy
+the inverter never counted, so that slot now adds up four sources: the
+inverter's own counter, the water pump, the bypass plug, and the inverter's
+losses. The losses are what the plug on its grid feed reads, minus what the
+inverter says it took.
 
 ![Energy dashboard configuration with grid, solar and battery sources](/images/ha-energy-config.jpg)
 
@@ -236,20 +262,24 @@ update. A fix there would disappear at the next upgrade without saying anything.
 than it sounds: these plugs restart their count when they lose power, and this
 house loses power.
 
+The water pump left this list on 18 December. It runs straight off the grid, and
+it moved to a Zigbee plug whose counter already has the right tag. Its template
+sensor is gone, so three are left.
+
 ## Where it sits on the network
 
-The inverter Pi and Home Assistant both live on the trusted VLAN. Neither is on
-the IoT segment, which is where I put hardware I have no reason to trust. The IoT
-segment can reach nothing on the trusted VLAN except DNS on the two Pi-holes,
-and this Pi is one of them.
+Solar Assistant's Pi sat on the trusted VLAN, next to Home Assistant. I put neither
+on the IoT segment, which is where I put hardware I have no reason to trust.
+The
+one thing every IoT device may reach on the trusted VLAN is DNS on the Pi-hole.
 
-That is a deliberate exception rather than an oversight. The Pi is a machine I
-administer, running software I chose, and Home Assistant needs to reach it on a
-port that IoT devices are explicitly denied. If I ever put a cloud-connected
+I put the Pi there on purpose. It's a machine I administer, it was running software
+I chose, and Home Assistant needed to reach it on a port that IoT devices are
+explicitly denied. If I ever put a cloud-connected
 inverter dongle on this network it goes in IOT with the cameras, and it can talk
 to the internet and nothing else.
 
-MQTT itself is authenticated now, and anonymous connections are refused. That is
+The broker asked for a password and refused anonymous connections. That is
 worth doing even on a trusted segment, because "trusted" describes my intent,
 not a guarantee about every device that will ever hold a lease there.
 
@@ -294,7 +324,9 @@ Three automations that notice things is still a system that only talks. The
 change came from six smart sockets: freezer, dispenser, TV, living room system,
 water pump, washing machine. They are driven locally over the LAN rather than
 through the vendor's cloud, so they keep working during exactly the conditions
-that matter.
+that matter. The pump is on Zigbee now, along with a plug on the inverter's grid
+feed and one on its bypass. Those three stay on: if I switch one off by hand,
+Home Assistant turns it back on after an hour.
 
 The important design decision is that **battery level and the clock own
 different sockets, and never the same one at the same time.**
@@ -364,13 +396,13 @@ evacuation.
 The homelab runs on this inverter. A long outage does not degrade it gently.
 it drops a running hypervisor cold, three guests mid-write.
 
-So there is now a watchdog that reads the battery over MQTT every minute and, at
-20% with the grid absent, shuts down the two Kubernetes nodes, worker first. Then
+So there is a watchdog that reads the battery over MQTT every minute and, at
+20% with the grid absent, shuts down two Kubernetes nodes, worker first. Then
 it stops Home Assistant, then the Pi-hole container, then the firewall, then
 powers the host off. Twenty percent leaves about an hour of margin at the
 observed draw; a shutdown takes two minutes.
 
-The cluster goes first because it holds Longhorn's replicas. A clean Talos
+The cluster goes first because those two nodes hold Longhorn's replicas. A clean Talos
 shutdown drains the node and detaches its volumes. Both nodes dying at once is
 what left every volume faulted on 16 December. The guard does it with a Talos
 `os:operator` credential, made and installed by
@@ -427,17 +459,18 @@ one, along with grid-present, the disable flag, and a forced trigger that walked
 all the way to the shutdown sequence in dry-run.
 
 The one thing that undoes all of it is unglamorous: the host has to power itself
-back on when mains returns. That is a BIOS setting, it cannot be read from the
-operating system, and a graceful shutdown without it is just a tidier way to
-stay off. The control plane mini PC needs the same setting now that the guard
+back on when mains returns. The guard sets a clock alarm that wakes it 30 minutes
+after it powers off. If the inverter cuts out before then, it comes down to a
+BIOS setting that cannot be read from the operating system. The control plane mini PC needs the same setting now that the guard
 shuts it down too. The worker is a VM and comes back when its host does.
 
-<Callout type="info" title="Still on the list">
+<Callout type="info" title="The backup I never made">
 
-My config-backup script reaches the Pi for Pi-hole, but it captures nothing from
-Solar Assistant. So none of this MQTT configuration is in my snapshots. Everything above exists in exactly one place, on a Pi 5 I have not
-backed up.
+My config-backup script never captured anything from Solar Assistant. This post
+used to end by saying so: the broker settings existed in exactly one place, on a
+Pi 5 I had not backed up, and fixing that was the next job.
 
-That is the next job, and it is more urgent than anything else in this post.
+I stopped running Solar Assistant before I got to it. The automations, the templates and the guard are in git. The
+broker settings aren't, so the next broker gets set up by hand.
 
 </Callout>

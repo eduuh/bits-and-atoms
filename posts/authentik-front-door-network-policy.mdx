@@ -2,6 +2,9 @@
 title: The Login Was on the Front Door
 slug: authentik-front-door-network-policy
 publishedAt: '2026-12-18'
+updatedAt: '2026-12-24'
+image: /images/covers/authentik-front-door-network-policy.webp
+imageLight: /images/covers/authentik-front-door-network-policy.light.webp
 summary: >-
   I put Authentik in front of my homelab apps and turned off Sonarr's own
   login. Then a pod in another namespace read Sonarr's API key without
@@ -15,7 +18,7 @@ series:
   title: Home Lab
   order: 13
 repos:
-  homelab: e16334d
+  homelab: 9b2c6b4
 repo_paths:
   homelab:
     - cluster/security
@@ -49,8 +52,9 @@ login was on the front door. The back door was the Service.
 Authentik guards apps in two ways here. Apps with no login of their own sit
 behind forward auth: ingress-nginx asks Authentik before it passes a request
 on. That covers Longhorn, Prometheus, Alertmanager, NetAlertX, my network view,
-Paperless-GPT, Sonarr and Bazarr. Paperless and Karakeep get a "Sign in with
-Authentik" button over OIDC instead.
+Paperless-GPT, Sonarr, Bazarr, MeTube and OpenSEO. Postiz, Scriberr and two of my
+own web apps sit behind it too. Paperless, Karakeep and Nextcloud get a "Sign in
+with Authentik" button over OIDC instead.
 
 Forward auth only runs on the ingress. Every one of those apps also has a
 Service, and any pod can call a Service directly. `sonarr.media.svc` doesn't
@@ -166,8 +170,8 @@ ingress:
         podSelector: {matchLabels: {app: glance}}
 ```
 
-Bazarr, Prowlarr, Recyclarr, the archiver and the `media-init` Job carry the
-label. Jellyfin, SABnzbd and FlareSolverr don't, and they never call Sonarr. I
+Bazarr, Prowlarr, Recyclarr, Seerr, the archiver and the `media-init` Job carry
+the label. Jellyfin, SABnzbd and FlareSolverr don't, and they never call Sonarr. I
 ran the same `/initialize.json` request again from an unlabelled pod in `media`.
 It timed out. Prowlarr and Bazarr still got a 200.
 
@@ -255,8 +259,9 @@ NetAlertX runs on the host network, because `arp-scan` needs layer 2 on the
 LAN. NetworkPolicy can't select a host-network pod, so its own login is still
 what protects it.
 
-Every new Sonarr client needs the `sonarr-client` label, or it times out. That's
-the point, but it will bite me the next time I add one.
+Every new Sonarr client needs the `sonarr-client` label, or it times out. Seerr,
+which I added later, has it. That's the point, but it will bite me the day I
+forget one.
 
 And the policies only cover the apps I locked down. Anything without a policy is
 as open as it was. A login on the ingress protects the URL. It doesn't protect
