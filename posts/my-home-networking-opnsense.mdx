@@ -2,9 +2,10 @@
 title: "Installing OPNsense 26 as a VM on Proxmox"
 slug: my-home-networking-opnsense
 publishedAt: '2026-04-18'
+updatedAt: '2026-12-24'
 summary: >-
   Why OPNsense is the backbone of my home network, and how I run it as a VM on
-  the same Proxmox node that hosts my Kubernetes control plane.
+  the same Proxmox node that hosts Pi-hole and Home Assistant.
 image: /images/my-home-networking-opnsense/cover.webp
 tags:
   - Linux
@@ -27,7 +28,7 @@ OPNsense is a fork of pfSense with a cleaner UI, faster release cadence, and a m
 
 ## Running it as a VM (not a dedicated box)
 
-My Glovary mini PC does double duty. It runs OPNsense as my firewall *and* hosts a VM acting as the Kubernetes control plane. Running your firewall as a VM sounds wrong at first. The box that routes your internet is the one hosting it? If Proxmox falls over, the internet goes with it?
+My Glovary mini PC does double duty. It runs OPNsense as my firewall *and* hosts Home Assistant and Pi-hole. Running your firewall as a VM sounds wrong at first. The box that routes your internet is the one hosting it? If Proxmox falls over, the internet goes with it?
 
 Yes. And for a homelab the tradeoff is worth it:
 - One less box to power, cable, and cool
