@@ -1,37 +1,36 @@
 ---
-title: A Design System Pass on a Personal Blog
+title: What Survived My Blog's Design System Pass
 slug: blog-design-system-pass
 publishedAt: '2026-04-18'
-summary: How I stopped reinventing the same page layout three times and shrunk every route down to PageSection → PageContainer → PageHeader → grid.
+updatedAt: '2026-12-25'
+summary: >-
+  In April I gave this blog three layout components and a set of design tokens.
+  The tokens lasted two days. The components are still here four themes later.
 image: /images/blog-design-system-pass/cover.webp
 tags:
   - Engineering
   - my-blog
 published: false
 repos:
-  wira360: '95245e3'
+  wira360: c89fe4a
 repo_paths:
   wira360:
     - libs/frontend/content-kit/src/components/layout/PageSection.tsx
     - libs/frontend/content-kit/src/components/layout/PageContainer.tsx
     - libs/frontend/content-kit/src/components/layout/PageHeader.tsx
-    - libs/frontend/design-tokens/src/tokens.css
-    - apps/blog-web/app/global.css
+    - apps/blog-web/tailwind.config.ts
+    - libs/frontend/content-kit/src/styles/site.css
 ---
 
-Most personal blogs grow the way mine did: every new page invents its own
-layout. The `/about` page picks one container width, `/now` picks another,
-the home grows a hero image that doesn't appear anywhere else, and
-`/series` ships with whatever came out of the last AI prompt. After a
-while every route is a special snowflake and small visual changes
-(spacing, headings, eyebrow labels) need six edits to land everywhere.
+On 18 April I merged a design system for this blog. On 20 April I merged a redesign that deleted most of it.
 
-This post is about taking a Saturday afternoon to collapse all of that
-into one pattern and a tiny set of design tokens.
+What went was the part that looked most like a design system: the type scale, the spacing tokens, the `.page-title` and `.surface-card` classes. What stayed was three small React components. They've been through four themes since, and I still build pages with them.
 
-## The pattern
+## The problem in April
 
-Every route now looks like this:
+This blog grew the way most personal blogs do. Every new page invented its own layout. `/about` picked one container width, `/now` picked another, and the post and series pages each had their own gradient hero. Changing a heading size meant six edits.
+
+So I made two things at once. One was a layout pattern:
 
 ```tsx
 <PageSection>
@@ -42,93 +41,102 @@ Every route now looks like this:
       subtitle={siteConfig.description}
       trailing={`${posts.length} posts`}
     />
-    {/* page-specific content grid */}
+    {/* the page's own content */}
   </PageContainer>
 </PageSection>
 ```
 
-Three primitives:
+`PageSection` owns the vertical padding. `PageContainer` owns the width. `PageHeader` is the eyebrow, title, subtitle and an optional bit on the right.
 
-- `PageSection` is the outer `<section>` that owns vertical rhythm
-  (`py-8 md:py-12` by default, with `sm` and `lg` presets). Pages stop
-  hand-rolling top/bottom padding.
-- `PageContainer` clamps width to `max-w-5xl` and applies the page
-  gutter. Same width on every route, full stop.
-- `PageHeader` is the consistent eyebrow + title + subtitle + trailing
-  block at the top of every page. It pulls type from the design tokens
-  so titles look identical on `/`, `/blog`, `/tags`, `/series`, `/about`.
-
-## The tokens
-
-The other half of the cleanup was killing the magic numbers. Every page
-had its own `text-2xl` here and `text-3xl` there. Now there is one
-`global.css` block:
+The other was a block of tokens in `global.css`, with classes on top that gave them names:
 
 ```css
 :root {
-  --page-max-width: 64rem;
-  --page-gutter: 1.5rem;
-
-  --fs-display: clamp(2.5rem, 2rem + 2.5vw, 3.5rem);
-  --fs-h1:      clamp(1.875rem, 1.5rem + 1.5vw, 2.5rem);
-  --fs-h2:      clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
-  --fs-h3:      1.125rem;
-  --fs-body:    1rem;
-
-  --lh-tight:  1.1;
-  --lh-snug:   1.3;
-  --lh-normal: 1.55;
-  --ls-tight:  -0.02em;
-  --ls-wide:   0.14em;
+  --fs-h1: clamp(1.875rem, 1.5rem + 1.5vw, 2.5rem);
+  --fs-h2: clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
+  --lh-tight: 1.1;
+  --ls-wide: 0.14em;
 }
+
+.page-title { font-size: var(--fs-h1); /* ... */ }
 ```
 
-And a tiny set of component classes that bind those tokens to semantic
-names:
+The idea was that "page title" would mean one size, everywhere.
 
-```css
-.page-title    { font-size: var(--fs-h1); /* … */ }
-.page-subtitle { font-size: var(--fs-body); color: hsl(var(--muted-foreground)); }
-.section-title { font-size: var(--fs-h2); }
-.card-title    { font-size: var(--fs-h3); }
-.eyebrow       { font-size: var(--fs-xs); letter-spacing: var(--ls-wide); text-transform: uppercase; }
+## Two days later
+
+Then I redesigned the homepage with shadcn/ui, which I already had in the monorepo. It brought its own `Card`, `Badge` and `Tabs`, and its own names for colours. Keeping both would have meant two answers to what a card looks like.
+
+I deleted mine. `global.css` went from 618 lines to 237.
+
+| April | What replaced it |
+|-------|------------------|
+| `--fs-*`, `--lh-*`, `--ls-*` | Tailwind's own classes, written in the component |
+| `.page-title`, `.page-subtitle`, `.eyebrow` | The markup inside `PageHeader` |
+| `.surface-card`, `.surface-card-hover` | shadcn's `Card` |
+| `PageSection`, `PageContainer`, `PageHeader` | Nothing. They stayed |
+
+The heading still has one size. It just lives here now:
+
+```tsx
+<h1 className="font-display text-3xl font-bold tracking-tight leading-tight text-balance sm:text-4xl md:text-5xl">
+  {title}
+</h1>
 ```
 
-The point isn't that these are clever. They aren't. The point is that
-"page title" now means a specific size, weight, and tracking, and a
-component that wants to look like a page title says so by name instead
-of duplicating the rule.
+That's why the classes were easy to lose. `.page-title` and `PageHeader` were both the one place that decided how a title looks. I only needed one of them.
 
-## What got fixed for free
+## Four themes on the same three components
 
-Once every page used the same primitives, several bugs that I'd been
-ignoring stopped existing:
+| Date | Theme |
+|------|-------|
+| 20 April | shadcn cards, a featured hero, generated covers |
+| 10 October | Editorial: a serif, warm paper, an oxblood accent |
+| 26 November | Goldenrod, Fraunces for titles, a search box on the home page |
+| 13 December | The build log you're reading now |
 
-- The home page had a translucent header (`bg-background/20`) while
-  every other route had `bg-background/80`. Content scrolling under
-  the home header looked like the page background was changing on
-  scroll. One opaque header on every route made the bug go away.
-- Post detail and series detail pages had bespoke gradient hero
-  images that didn't match the rest of the site. Replacing them with
-  `PageSection → PageContainer → PageHeader` brought them back in
-  line.
-- Card spacing was inconsistent across `/tags`, `/series`, and
-  `/topics`. A single `surface-card` + `surface-card-hover` pair
-  unified the hover lift and the border tint.
+The October theme swapped every title to a serif. In `PageHeader`, that was one class: `font-display`. Each site decides what `font-display` points at, so the other sites that use the component looked the same as before.
 
-## What I didn't do
+There are other sites now. The components moved out of the blog into a shared package, the container in May and the other two in September. My DSA site uses all three. My trading site uses the container.
 
-I deliberately didn't reach for a UI library. The site already had
-shadcn-style primitives (`Card`, `Button`) from the monorepo's
-`core-web` package. Adding a second system on top of that would have
-been more code, not less. The point of a design system isn't a fancy
-component library. It's that "what should this look like?" has one
-answer instead of three.
+The blog's `global.css` is down to one import and a comment. Its colours live in `tailwind.config.ts`, one list for light and one for dark, in the names shadcn uses:
 
-## Takeaway
+```ts
+const light = {
+  '--background': '43 30% 95%',
+  '--foreground': '36 17% 7%',
+  '--primary': '43 88% 29%',
+  '--muted-foreground': '35 10% 33%',
+  // ...
+};
+```
 
-If your personal site has more than three pages and they don't share a
-layout primitive, you have homework. Pick the most common shape, give
-it a name, and rebuild every page on top of it. The diff feels scary
-in the PR review but the codebase shrinks and the next page you write
-takes ten minutes instead of an hour.
+So I do still have design tokens. They're colours, not sizes.
+
+## The bug I shipped with it
+
+`PageSection` padded the top and the bottom. Later `PageContainer` got padding of its own. Every page puts one inside the other, so every page paid twice, and there was a 96px gap under the header.
+
+It took me until December to fix it. The fix was `py` to `pb`:
+
+```tsx
+// Bottom only: the PageContainer inside every section already pads the top,
+// and padding both left a 96px gap under the header.
+const spacingClass = {
+  sm: 'pb-6 md:pb-8',
+  md: 'pb-8 md:pb-12',
+  lg: 'pb-12 md:pb-16',
+} as const;
+```
+
+Every page had the bug because every page shared the component. One edit fixed all of them.
+
+Colour had one too. The shared package's default green measured 1.97:1 as text on a light page, and WCAG AA asks for 4.5:1. The same green has to fill buttons too. One token couldn't do both jobs, so there's a `--primary-text` next to `--primary` now. On this blog they're the same gold.
+
+## Not every page uses it
+
+In April I'd have told you every route follows the pattern. That isn't true any more. `/blog`, `/series`, `/topics` and `/tags` have all three components. The home page, `/about`, `/now` and the single series pages use the section and the container but write their own header, and `/about` has a bigger title than the rest.
+
+The single topic pages only use the container.
+
+So the width still matches everywhere. The titles don't.
