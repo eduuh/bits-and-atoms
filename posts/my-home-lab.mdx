@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-25'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -26,6 +26,16 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-25'
+    changes:
+      - A dashboard I built, Activity, replaced Glance
+      - The ThinkPad holds Longhorn replicas now, and a fourth media volume
+      - A nightly job backs up etcd
+      - The Cloudflare Tunnel also carries n8n's webhooks
+    retired:
+      - "[Glance](https://github.com/glanceapp/glance) was the dashboard, at glance.eduuh.com, with five tabs: Home, Apps, Media, Infra and Incidents."
+      - "The ThinkPad held no replicas, so every two-copy volume had one on the AMD box and one on the desktop VM."
+      - "What's next listed automated backups to off-site storage. I decided against them. If the whole house goes, the data goes with it."
   - date: '2026-12-24'
     changes:
       - A ThinkPad joined as a third node, and the worker VM is now called `intel-w-desktop`
@@ -90,7 +100,7 @@ My cluster runs on three nodes today: a bare metal AMD mini PC, a VM on my deskt
 |------|------|-----|-----|---------------|
 | amd-w-minipc | Control plane, schedulable | 16 cores | 36.1 GiB | 928 GiB |
 | intel-w-desktop (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 951 GiB |
-| intel-w-lenovothinkpad | Worker | 8 threads | 31 GiB | Holds no replicas |
+| intel-w-lenovothinkpad | Worker | 8 threads | 31 GiB | 500 GiB |
 
 The AMD box sits at `10.10.0.200` and runs the control plane on its own. One worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. The other is a ThinkPad at `10.10.0.202`, wired, because Talos has no Wi-Fi. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
 
@@ -161,7 +171,7 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 [Authentik](https://goauthentik.io/) at auth.eduuh.com is the one login. Apps
 with no login of their own sit behind it at the ingress: nginx asks Authentik
 before it passes a request on. That covers Longhorn, Prometheus, Alertmanager,
-NetAlertX, the network view, Paperless-GPT, Sonarr and Bazarr. MeTube, OpenSEO,
+NetAlertX, the network view, Paperless-GPT, Sonarr, Bazarr and the dashboard. MeTube, OpenSEO,
 Postiz and Scriberr sit behind it too. Paperless, Karakeep and Nextcloud have an
 Authentik sign-in button instead, over OIDC.
 
@@ -169,7 +179,7 @@ The ingress only guards the front door. Any pod could still call those apps
 through their Service, and Flannel ignores NetworkPolicy. So
 [kube-network-policies](https://github.com/kubernetes-sigs/kube-network-policies)
 runs beside it and enforces it. A pod in an unrelated namespace now times out
-reaching the Longhorn API or Prometheus. Glance and the ingress still get in.
+reaching the Longhorn API or Prometheus. The dashboard and the ingress still get in.
 
 ### DNS: one Pi-hole, outside the cluster
 
@@ -182,7 +192,7 @@ eduuh.com and *.eduuh.com   → 10.10.0.54 (ingress)
 AAAA for the same names     → :: (sinkholed, so clients stay on IPv4)
 ```
 
-The cluster doesn't face the internet, with one exception: a Cloudflare Tunnel that forwards only the MCP endpoints of Forge, one of my own apps. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
+The cluster doesn't face the internet, with one exception: a Cloudflare Tunnel. It forwards the MCP endpoints of Forge, one of my own apps, and the webhook paths of n8n. Nothing else. The public `*.eduuh.com` record exists only so Let's Encrypt's DNS-01 challenge can issue the wildcard certificate.
 
 Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the Pi-hole covers the internal names.
 
@@ -190,9 +200,11 @@ Pi-hole also blocks ads and tracking at the DNS level, and the wildcard on the P
 
 My rule for the homelab is simple: **I care about getting data back, not about staying up.** Services can fall over. Data can't disappear. [Longhorn](https://longhorn.io/) fits that. Distributed block storage with a default of 2 replicas per volume, automated snapshots, and both ReadWriteOnce and ReadWriteMany modes.
 
-The AMD box and the desktop VM hold the replicas, so a volume with two copies has one on each. The ThinkPad holds none. `media-storage` stays on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every morning at 10:00 to NFS on a 2 TB HDD in my desktop, and keeps 7 dailies and 4 weeklies. They used to run overnight, on the house battery. At 10:00 they run on solar. That desktop also runs the worker VM, so losing it takes one replica and the backups together. The AMD box still holds the other replica. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
+All three nodes hold replicas, and a volume with two copies has them on two different nodes. The media volumes stay on one replica on purpose. The backups are still what I actually lean on. Longhorn pushes them every morning at 10:00 to NFS on a 2 TB HDD in my desktop, and keeps 7 dailies and 4 weeklies. They used to run overnight, on the house battery. At 10:00 they run on solar. That desktop also runs the worker VM, so losing it takes one replica and the backups together. The other replica is on the AMD box or the ThinkPad. A daily check on Proxmox (`nethealth`) looks at how fresh they are and pushes any failure to my phone through ntfy.sh.
 
 I've already had to restore volumes from them.
+
+The cluster's own state gets a backup too. A nightly job takes an etcd snapshot, writes it to the same HDD and keeps seven days of them. It only started on 25 December. Before that, nothing backed up etcd.
 
 Longhorn isn't the only StorageClass any more: `nfs-bulk` puts bulk files on that same 2 TB HDD in my desktop, unreplicated and outside the backups. [The Longhorn post](/blog/longhorn-distributed-storage) has the details.
 
@@ -224,7 +236,7 @@ Downloads land on a 400 GiB volume with organized directories:
 
 This enables hardlinks. When Sonarr moves a completed download, it's instant. No extra disk space used.
 
-The library also has two more places to grow: `/media-vm`, a 300 GiB volume on the desktop VM, and `/archive`, the 2 TB HDD. Sonarr and Radarr can import onto either, and Jellyfin reads all three. Those two are separate disks, so a file going there is a real copy, not a hardlink.
+The library also has three more places to grow: `/media-vm`, a 300 GiB volume on the desktop VM, `/media-thinkpad`, 400 GiB on the ThinkPad, and `/archive`, the 2 TB HDD. Sonarr and Radarr can import onto any of them, and Jellyfin reads all four. Those three are separate disks, so a file going there is a real copy, not a hardlink.
 
 ### Productivity
 
@@ -249,7 +261,7 @@ The library also has two more places to grow: `/media-vm`, a 300 GiB volume on t
 
 | Service | Role |
 |---------|------|
-| [Glance](https://github.com/glanceapp/glance) | Dashboard with service monitoring |
+| Activity | My own dashboard: what's running, every app's status, and the health of the cluster |
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
 | [Excalidraw](https://excalidraw.com/) | Whiteboard sketches |
 | [draw.io](https://www.drawio.com/) | Diagrams |
@@ -260,19 +272,20 @@ The library also has two more places to grow: `/media-vm`, a 300 GiB volume on t
 
 ### The dashboard
 
-Glance ties everything together:
+I replaced Glance with a page of my own on 25 December. It opens on what the homelab is doing right now:
 
-![Glance's Infra tab on 24 December 2026: three nodes with their CPU, RAM and disk, 40 healthy Longhorn volumes, database backups three hours old, and every platform and home network service reporting OK](/images/glance-infra-2026-12-24.webp)
+![The Activity page on 25 December 2026: the internet, three machines and the backup disk drawn on a desk with their load, nothing running, the apps using the most CPU, and a day of git changes as dots](/images/homelab-activity-dashboard/activity.webp)
 
-It has five tabs:
+It has four pages:
 
-- **Home**: one status line for alerts, nodes, Flux, backups and certificates, then the apps I open most, the weather and a calendar
-- **Apps**: service health and response times, grouped by what the apps are for
-- **Media**: what's playing, what's new, what's coming up and what's downloading
-- **Infra**: the cluster, backups, Longhorn, Flux and certificates, plus the boxes outside the cluster, like Proxmox, OPNsense and the Pi-hole
-- **Incidents**: alerts firing now, alerts that cleared in the last 7 days, and any failing checks
+- **Apps**: all 55 apps with a day of uptime each, a search box and a filter by machine
+- **Activity**: what's running, what got deployed, internet use, and every job from the last 24 hours
+- **Media**: what's new, what's coming up and what has downloaded
+- **Health**: alerts, machines, backups, volumes, Flux and certificates
 
-![Glance's Apps tab on 24 December 2026: apps grouped into products, sites, documents and photos, messaging and publishing, and tools, with Forge API showing an error](/images/glance-apps-2026-12-24.webp)
+![The Health page on 25 December 2026: seven green lamps, 55 apps up, CPU, memory and disk for three machines, the age of eight backups, 41 healthy volumes and two certificates](/images/homelab-activity-dashboard/health.webp)
+
+How it works, and why I dropped Glance, is in [Is My Homelab Busy?](/blog/homelab-activity-dashboard)
 
 It's the first thing I check when something feels off.
 
@@ -323,7 +336,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | Excalidraw | draw.eduuh.com | Sketches |
 | draw.io | diagrams.eduuh.com | Diagrams |
 | IT-Tools | tools.eduuh.com | Developer utilities |
-| Glance | glance.eduuh.com | Dashboard |
+| Activity | activity.eduuh.com | Dashboard |
 | Authentik | auth.eduuh.com | Sign-in |
 | NetAlertX | netalertx.eduuh.com | LAN devices |
 | Network view | network.eduuh.com | Network map |
@@ -355,7 +368,6 @@ The 2 TB HDD behind `nfs-bulk` is a first step. New downloads still land on Long
 
 ## What's next
 
-- Automated backups to off-site storage
 - More n8n workflows
 
 ---

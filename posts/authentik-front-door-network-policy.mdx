@@ -2,7 +2,7 @@
 title: The Login Was on the Front Door
 slug: authentik-front-door-network-policy
 publishedAt: '2026-12-18'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-25'
 image: /images/covers/authentik-front-door-network-policy.webp
 imageLight: /images/covers/authentik-front-door-network-policy.light.webp
 summary: >-
@@ -52,7 +52,7 @@ login was on the front door. The back door was the Service.
 Authentik guards apps in two ways here. Apps with no login of their own sit
 behind forward auth: ingress-nginx asks Authentik before it passes a request
 on. That covers Longhorn, Prometheus, Alertmanager, NetAlertX, my network view,
-Paperless-GPT, Sonarr, Bazarr, MeTube and OpenSEO. Postiz, Scriberr and two of my
+Paperless-GPT, Sonarr, Bazarr, MeTube, OpenSEO and my dashboard. Postiz, Scriberr and two of my
 own web apps sit behind it too. Paperless, Karakeep and Nextcloud get a "Sign in
 with Authentik" button over OIDC instead.
 
@@ -157,8 +157,9 @@ on, not after.
 ## Sonarr gets one login back
 
 With policies working, Sonarr's own login could go. There's now a `sonarr`
-policy that only admits pods labelled `sonarr-client`, the ingress controller
-and Glance:
+policy that only admits pods labelled `sonarr-client`, the ingress controller,
+and my dashboard with the pod that runs its up/down checks. They live in a
+namespace still named after Glance, the dashboard I had before:
 
 ```yaml
 ingress:
@@ -167,7 +168,7 @@ ingress:
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
         podSelector: {matchLabels: {app.kubernetes.io/component: controller}}
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: glance}}
-        podSelector: {matchLabels: {app: glance}}
+        podSelector: {matchExpressions: [{key: app, operator: In, values: [activity, blackbox]}]}
 ```
 
 Bazarr, Prowlarr, Recyclarr, Seerr, the archiver and the `media-init` Job carry
