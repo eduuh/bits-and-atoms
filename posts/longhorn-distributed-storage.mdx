@@ -2,7 +2,7 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-25'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears.
 image: /images/covers/longhorn-distributed-storage.webp
 imageLight: /images/covers/longhorn-distributed-storage.light.webp
@@ -15,12 +15,20 @@ series:
   title: Home Lab
   order: 3
 repos:
-  homelab: 9b2c6b4
+  homelab: 9201d03
 repo_paths:
   homelab:
     - cluster/storage
     - docs/storage.md
 changelog:
+  - date: '2026-12-25'
+    changes:
+      - The ThinkPad holds replicas now, on a 500 GiB disk
+      - Added the `longhorn-media-thinkpad` StorageClass
+      - A weekly `filesystem-trim` gives back the space of deleted files
+      - New screenshots of the dashboard, nodes and recurring jobs
+    retired:
+      - "Only two nodes held replicas. The ThinkPad had no Longhorn config in git, and Longhorn had registered a small 99 GiB disk on it by itself."
   - date: '2026-12-24'
     changes:
       - A third node joined the cluster, but only two hold replicas
@@ -63,18 +71,21 @@ No special hardware, no SAN. Just the disks already attached to your nodes.
 
 ## My setup
 
-The cluster has three nodes today. Two of them hold my volumes, one disk each:
+The cluster has three nodes today, and each gives Longhorn one disk:
 
 | Node | Role | Disk | Tags |
 |------|------|------|------|
 | `amd-w-minipc` | Control plane, schedulable | NVMe (system disk), 928 GiB | `nvme`, `fast` |
 | `intel-w-desktop` (VM on my desktop) | Worker | NVMe, 951 GiB at `/var/lib/longhorn` | `nvme`, `fast` |
+| `intel-w-lenovothinkpad` (ThinkPad) | Worker | NVMe, 500 GiB at `/var/mnt/portable` | `nvme`, `fast` |
 
-The second one is a Talos VM on my desktop, `intel-w-desktop`. A volume with 2 replicas has one on each. `media-storage` stays at 1 replica by design.
+A volume with 2 replicas has them on two different nodes. The media volumes stay at 1 replica by design.
 
-The third node is a ThinkPad, `intel-w-lenovothinkpad`. I haven't given it a Longhorn config in git. Longhorn registered a small 99 GiB disk on it anyway, but no replicas live there.
+The ThinkPad's path is different because its system partition is only 100 GiB. Longhorn sits on a separate Talos user volume instead. It joined on 25 December, and a few hours later it held 19 replicas.
 
-![Longhorn dashboard in December 2026: 19 volumes healthy, 1.32 Ti schedulable of 1.81 Ti, 2 nodes schedulable](/images/longhorn-dashboard-2026-12.jpg)
+![Longhorn's node list on 25 December 2026: amd-w-minipc with 29 replicas, intel-w-desktop with 31 and intel-w-lenovothinkpad with 19, all schedulable](/images/longhorn-nodes-2026-12-25.webp)
+
+![Longhorn dashboard on 25 December 2026: 41 of 42 volumes healthy and one detached, 1.69 Ti schedulable of 2.32 Ti, 3 nodes schedulable](/images/longhorn-dashboard-2026-12-25.webp)
 
 Longhorn runs a manager pod on each node, which handles scheduling replicas, monitoring disk health, and coordinating volume attachments.
 
@@ -107,9 +118,9 @@ This is declarative infrastructure. Flux applies it, Longhorn enforces it. If so
 
 ## Disk tags
 
-Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. Both my disks are NVMe, so both carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. A slower, bigger disk did join the lab, a 2 TB HDD, but not Longhorn. It sits in my desktop, station. Station hosts the worker VM but isn't a cluster node itself.
+Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. All three of my disks are NVMe, so they carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. A slower, bigger disk did join the lab, a 2 TB HDD, but not Longhorn. It sits in my desktop, station. Station hosts the worker VM but isn't a cluster node itself.
 
-What I do split on is replica count. I run four Longhorn StorageClasses:
+What I do split on is replica count. I run five Longhorn StorageClasses:
 
 | StorageClass | Replicas | Used for |
 |--------------|----------|----------|
@@ -117,6 +128,7 @@ What I do split on is replica count. I run four Longhorn StorageClasses:
 | `longhorn-single` | 1 | Data I can rebuild: my image registry and Scriberr's Whisper environment |
 | `longhorn-media` | 1 | The 400 GiB media library, which is re-downloadable |
 | `longhorn-media-vm` | 1 | 300 GiB more media, pinned to `intel-w-desktop` by a node tag |
+| `longhorn-media-thinkpad` | 1 | 400 GiB of media, pinned to the ThinkPad the same way |
 
 The default class used to delete a volume along with its PVC, and the Immich library sat on it. It's set to `Retain` now, like `longhorn-media`, so deleting a PVC leaves the data behind.
 
@@ -145,7 +157,7 @@ When a pod writes to a Longhorn volume:
 3. Writes are replicated synchronously to replica processes on other nodes
 4. Each replica is a full, independent copy of the volume data
 
-My default is 2 replicas. Replica anti-affinity is strict, so each copy must sit on a different node. With two storage nodes, two is the most I can ask for. You can set the count per StorageClass or override it per volume in the UI.
+My default is 2 replicas. Replica anti-affinity is strict, so each copy must sit on a different node. With three storage nodes I could ask for three copies. Two is enough for me. You can set the count per StorageClass or override it per volume in the UI.
 
 If a node goes down, volumes with surviving replicas stay healthy and keep serving. Volumes where the *only* replica was on the dead node become **faulted**. Detached, inaccessible, waiting for that node to come back.
 
@@ -228,11 +240,13 @@ spec:
   concurrency: 3
 ```
 
-![Longhorn's recurring jobs: daily-backup at 02:00 keeping 7, frequent-snapshot every 6 hours keeping 8, weekly-backup Sunday 04:00 keeping 4](/images/longhorn-recurring-jobs-2026-12.jpg)
+![Longhorn's recurring jobs, times in UTC: daily-backup at 07:00 keeping 7, filesystem-trim on Sunday at 11:00, frequent-snapshot every 6 hours keeping 8, snapshot-cleanup on Sunday at 10:00, weekly-backup on Sunday at 07:30 keeping 4](/images/longhorn-recurring-jobs-2026-12-25.webp)
 
 Snapshots every 6 hours, retaining the last 8. This protects against accidental deletion and allows rollbacks, but snapshots are local. They live on the same nodes as the data itself.
 
-The media volumes are out of all this: no scheduled snapshots, no backups. They get one weekly job, `snapshot-cleanup`, because Longhorn makes snapshots of its own. One leftover had reached 253 GiB, and the 400 GiB media volume was using 568 GiB of disk.
+The media volumes are out of all this: no scheduled snapshots, no backups. They get a weekly `snapshot-cleanup`, because Longhorn makes snapshots of its own. One leftover had reached 253 GiB, and the 400 GiB media volume was using 568 GiB of disk.
+
+Deleted files were the other half of it. Longhorn works in blocks, so when a file goes away inside a volume, it doesn't find out. `media-storage` held 155 GB of files and used 445 GiB. One trim by hand brought it down to 185 GiB. Now `filesystem-trim` runs on every volume, every Sunday.
 
 For true disaster recovery, Longhorn can push backups to S3-compatible storage or NFS. I use NFS. A backup runs every morning at 10:00 (07:00 UTC), when the house is on solar. It keeps 7 dailies and 4 weeklies, and lands on the 2 TB HDD in station:
 
@@ -240,7 +254,7 @@ For true disaster recovery, Longhorn can push backups to S3-compatible storage o
 nfs://10.10.0.204:/srv/longhorn-backup
 ```
 
-There's a catch I accepted. Station also runs `intel-w-desktop`, so losing station takes one replica and the backups at once. `amd-w-minipc` still holds the other replica.
+There's a catch I accepted. Station also runs `intel-w-desktop`, so losing station takes one replica and the backups at once. The other replica is on `amd-w-minipc` or the ThinkPad.
 
 A daily check on Proxmox (`nethealth`) reads the backups over NFS from station, looks at how fresh they are and pushes any failure to my phone through ntfy.
 
@@ -266,6 +280,6 @@ My rule for the homelab: **data-recovery over reliability**. Services can go dow
 
 Longhorn fits that, with one catch. Replication keeps volumes serving through a node failure. Snapshots make a mistake recoverable. But a node that dies mid-rebuild takes replication down with it, and then only the NFS backups bring those volumes back.
 
-It's not enterprise storage. For a homelab with its storage on two machines, replicas plus daily backups have been enough.
+It's not enterprise storage. For a homelab with its storage on three machines, replicas plus daily backups have been enough.
 
 <GitHubRepo repo="eduuh/homelab" description="My homelab GitOps repo. Longhorn config lives in cluster/storage/" />

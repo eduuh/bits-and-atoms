@@ -3,7 +3,7 @@ title: Building a Modern Developer Blog
 published: false
 slug: building-a-modern-developer-blog
 publishedAt: '2023-12-06'
-updatedAt: '2025-11-26'
+updatedAt: '2026-12-25'
 summary: >-
   Welcome to my new digital garden! In this inaugural post, I explore the tech
   stack behind this blog, including Next.js App Router, MDX, Tailwind CSS, and
@@ -18,7 +18,7 @@ series:
   title: Building a Modern Blog
   order: 1
 repos:
-  wira360: '5a9b6d7'
+  wira360: c89fe4a
 repo_paths:
   wira360:
     - apps/blog-web/next.config.mjs
@@ -47,11 +47,11 @@ I talk more about the tools I use throughout the rest of the blog.
 
 I wanted a stack that was fast, type-safe, and flexible. Here is what I settled on:
 
-*   **Framework**: Next.js 14 (App Router)
+*   **Framework**: Next.js 16 (App Router)
 *   **Styling**: Tailwind CSS
 *   **Content**: MDX (Markdown + JSX)
 *   **Syntax Highlighting**: Shiki (server-side)
-*   **Interactivity**: Framer Motion & Sandpack
+*   **Interactivity**: Motion (formerly Framer Motion) & Sandpack
 
 Here is a high-level view of how the blog works:
 
@@ -67,7 +67,7 @@ The combination of **MDX** and **Server Components** is particularly powerful. I
 
 ## Code Snippets
 
-One of the most important features for a dev blog is code highlighting. I'm using **Shiki**, which highlights code at build time. This means no heavy JavaScript libraries are needed on the client just to colorize some text.
+One of the most important features for a dev blog is code highlighting. I'm using **Shiki**, which highlights code on the server. This means no heavy JavaScript libraries are needed on the client just to colorize some text.
 
 Here is a static code snippet with syntax highlighting:
 

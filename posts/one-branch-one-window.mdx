@@ -2,7 +2,7 @@
 title: "One branch, one window: a tmux + worktree workflow"
 slug: one-branch-one-window
 publishedAt: '2026-04-25'
-updatedAt: '2026-12-13'
+updatedAt: '2026-12-25'
 summary: >-
   A walkthrough of the terminal workflow I actually use every day. Bare repos,
   git worktrees, tmux windows, and a floating nvim that follows the active
@@ -14,8 +14,8 @@ tags:
   - Git
 published: false
 repos:
-  dotfiles: '7699d74'
-  workspan: '1a56831'
+  dotfiles: f377ae3
+  workspan: 2c0e6ae
 repo_paths:
   dotfiles:
     - .bin/wt
@@ -128,10 +128,10 @@ unbind C-b
 set -g prefix C-Space
 
 # Project picker
-bind C-o display-popup -E -w 80% -h 80% "exec $SHELL -c '$HOME/.config/bn/workspan tat'"
+bind C-o display-popup -E -w 80% -h 80% "$HOME/.config/bn/workspan" tmux popup workspan tat
 
 # Worktree picker (open as window)
-bind o display-popup -E -w 60% -h 50% -d "#{pane_current_path}" "exec $SHELL -c '$HOME/.config/bn/workspan wt open'"
+bind o display-popup -E -w 60% -h 50% -d "#{pane_current_path}" "$HOME/.config/bn/workspan" tmux popup workspan wt open
 
 # Cycle windows
 bind -r ] next-window
@@ -188,7 +188,7 @@ The fix was to skip the alias entirely and pass the full command to `zsh -ic`:
 tmux new-window -c "$wt_path" "zsh -ic 'claude --dangerously-skip-permissions'"
 ```
 
-`-i` makes the shell interactive (so `.zshrc` still runs for environment setup); `-c '...'` passes the command directly. That made Claude the pane's own process. No alias lookup, no input-timing race. Today the window's command is `workspan agent launch claude`, so there's still no alias to race.
+`-i` makes the shell interactive (so `.zshrc` still runs for environment setup); `-c '...'` passes the command directly. That made Claude the pane's own process. No alias lookup, no input-timing race. Today the window's command is `workspan tmux agent-shell claude`, so there's still no alias to race.
 
 I learned most of this by breaking it first.
 
@@ -197,11 +197,11 @@ I learned most of this by breaking it first.
 A small pane is fine for `cat` and `ls`, but I don't like editing in one. So `prefix + e` opens a nearly full-screen nvim popup on the current worktree's diff against `main`.
 
 ```tmux
-bind e run-shell -b '$HOME/.config/bn/repo/config/workflow/bin/tmux-git-diff.sh "#{pane_id}"'
+bind e run-shell -b '"$HOME/.config/bn/workspan" tmux diff "#{pane_id}" --client #{q:client_name}'
 bind C-e run-shell '$HOME/.config/bn/workspan edit land --pane "#{pane_id}" >/dev/null 2>&1'
 ```
 
-The [script](https://github.com/eduuh/workspan/blob/main/config/workflow/bin/tmux-git-diff.sh) finds the merge base and opens `DiffviewOpen origin/main`. If nothing differs from `main`, say the branch already merged, I get the latest commit instead.
+[`workspan tmux diff`](https://github.com/eduuh/workspan/blob/main/crates/tmux-tools/src/bindings.rs) finds the merge base and opens `DiffviewOpen origin/main`. If nothing differs from `main`, say the branch already merged, I get the latest commit instead.
 
 That popup is for reading. For editing there's `prefix + C-e`, which puts this worktree's own editor on the diff. It's a pane beside the agent, and I can park it without quitting. It goes to a hidden tmux session, so buffers, undo and LSP survive. Press it twice and it focuses the editor that's already there instead of stacking a second one.
 

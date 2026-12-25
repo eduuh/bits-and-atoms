@@ -2,7 +2,7 @@
 title: Homelab Hardware
 slug: homelab-hardware
 publishedAt: '2026-01-14'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-25'
 summary: >-
   The three mini PCs I bought for a Kubernetes homelab, what they cost, and what
   is left of them now.
@@ -15,7 +15,7 @@ series:
   title: Home Lab
   order: 1
 repos:
-  homelab: 9b2c6b4
+  homelab: 9201d03
 repo_paths:
   homelab:
     - provisioning/nodes
@@ -23,6 +23,9 @@ repo_paths:
     - docs/network-plan.md
     - network/README.md
 changelog:
+  - date: '2026-12-25'
+    changes:
+      - The ThinkPad gives 500 GiB of its NVMe to Longhorn
   - date: '2026-12-24'
     changes:
       - A ThinkPad P53s joined the cluster as a second worker, and the worker VM is now called `intel-w-desktop`
@@ -87,7 +90,7 @@ The 2 TB HDD from an old TrueNAS pool started out in this box. It now lives in m
 
 ![Back panel ports](/images/Screenshot%202026-01-14%20at%2001.20.01.png)
 
-This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The other two nodes are workers: a VM on my desktop, `intel-w-desktop`, and a ThinkPad P53s, `intel-w-lenovothinkpad`, with 32 GB of RAM and a 1 TB NVMe.
+This AMD box (`amd-w-minipc`) is the workhorse. 16 cores, and it runs the control plane on its own. The other two nodes are workers: a VM on my desktop, `intel-w-desktop`, and a ThinkPad P53s, `intel-w-lenovothinkpad`, with 32 GB of RAM and a 1 TB NVMe. Longhorn gets 500 GiB of that NVMe, so all three nodes hold storage.
 
 **Specs:**
 - CPU: AMD Ryzen (16 cores)

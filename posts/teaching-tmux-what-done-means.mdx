@@ -2,7 +2,7 @@
 title: Teaching tmux What "Done" Means
 slug: teaching-tmux-what-done-means
 publishedAt: '2026-06-21'
-updatedAt: '2026-12-12'
+updatedAt: '2026-12-25'
 summary: >-
   I run builds, tests, and AI agents across a dozen worktrees at once. tmux could
   show me all of them. It just couldn't tell me which ones finished. So I taught it.
@@ -29,7 +29,7 @@ series:
   title: The Workflow
   order: 2
 repos:
-  workspan: 'd77a7a8'
+  workspan: 2c0e6ae
 repo_paths:
   workspan:
     - config/workflow/tmux.conf
@@ -99,7 +99,7 @@ So I gave it a key. <Kbd>prefix</Kbd> <Kbd>G</Kbd> spawns a Claude Code agent in
 
 ```tmux
 bind G new-window -c "#{pane_current_path}" -n "⛏ #{@bn_branch}" \
-  "workspan agent launch claude; exec $SHELL" \; set -w @bn_agent ""
+  workspan tmux agent-shell claude \; set -w @bn_agent ""
 ```
 
 Silence turned out to be the rough version for agents. Claude Code has hooks, so the agent now reports its own state into `@bn_agent`: blocked, needs a decision, failed, waiting, done. The tab badges that directly, and the silence watch stays as the fallback for jobs that can't report.
