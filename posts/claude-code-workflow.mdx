@@ -170,6 +170,12 @@ If a fact belongs to a repo, it goes in that repo's reference file instead, wher
 
 The sandbox has a hole of its own, on purpose. `git`, `gh`, `ssh`, `tmux` and `workspan` run outside it, because they need the keys and sockets it hides. So for git, what's left is the guard and a short deny list in the same settings file.
 
-And none of it works on a machine that doesn't have it. To check this post, I had an agent on my desktop run `git reset --hard` in an empty throwaway repo. It ran. The guard was fine. The desktop had its own small `settings.json` where the one from the repo should have been, so there were no hooks, no sandbox and no deny list. The permission prompts were off.
+And none of it works on a machine that doesn't have it. To check this post, I had an agent on my desktop run `git reset --hard` in an empty throwaway repo. It ran. The guard was fine. The desktop had its own small `settings.json` where the link to the repo's should have been, so there were no hooks, no sandbox and no deny list. The permission prompts were off.
 
-Entire isn't installed there either. The instructions talk about it as if it were. On that desktop, what one session tells the next is whatever made it into the task, the commits and the memory files.
+I linked the right file and had the agent try again:
+
+```
+PreToolUse:Bash hook error: Blocked by workspan guard: reset --hard. Ask the user, or set BN_GUARD_OFF=1 for an approved run.
+```
+
+Entire still isn't installed there. The instructions talk about it as if it were. On that desktop, what one session tells the next is whatever made it into the task, the commits and the memory files.
