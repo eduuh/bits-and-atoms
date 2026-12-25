@@ -1,11 +1,12 @@
 ---
-title: "Provisioning a Talos Kubernetes Cluster on Mini PCs"
+title: "Talos Kubernetes on a Mini PC, a VM and a ThinkPad"
 slug: talos-kubernetes-on-mini-pcs
 publishedAt: '2026-04-19'
+updatedAt: '2026-12-25'
 summary: >-
-  Three nodes: one Talos control plane VM on Proxmox and two bare-metal worker
-  mini PCs. DHCP reservations in OPNsense keep the IPs honest, talosctl does
-  the rest.
+  Three different machines run my Talos cluster from two base configs and one
+  small patch per node. How a node joins, what each patch has to undo, and the
+  installer image that took most of my sites down.
 image: /images/talos-kubernetes-on-mini-pcs/cover.webp
 tags:
   - Linux
@@ -17,7 +18,7 @@ series:
   title: Home Lab
   order: 9
 repos:
-  homelab: 'da57f62'
+  homelab: cea50c3
 repo_paths:
   homelab:
     - provisioning/controlplane.yaml
@@ -25,183 +26,240 @@ repo_paths:
     - provisioning/nodes
 ---
 
-With [Proxmox up](/blog/installing-proxmox-ve), [OPNsense routing traffic](/blog/my-home-networking-opnsense), and DHCP pinned to deterministic IPs, the cluster itself can come online. My setup is three mini PCs running Talos Linux: one control plane VM on the firewall box, two workers on bare metal.
+My worker config has the control plane's IP address in it. Hostname too. If I apply it to a new machine as it is, that machine boots up claiming to be `amd-w-minipc` at `10.10.0.200`, on a network where the real one is already running the only Kubernetes API I have.
+
+I found that by reading the file, not by doing it. The setup notes I'd written for myself told me to apply it with no patch at all.
+
+This post is how the cluster is put together now: two base configs, one patch per node, and the things each patch is there to undo.
 
 ## The cluster at a glance
 
-| Hostname | Hardware | Role | IP |
-|----------|----------|------|-----|
-| `intel-c-firewall` | [Glovary N100 VM on Proxmox](/blog/homelab-hardware) | Control plane | `10.0.0.201` |
-| `amd-w-minipc` | AMD Ryzen 16-core mini PC | Worker (compute) | `10.0.0.200` |
-| `intel-w-acemagic` | ACEMAGIC 4-core mini PC | Worker (storage) | `10.0.0.202` |
+| Node | What it is | Role | IP |
+|------|------------|------|-----|
+| `amd-w-minipc` | AMD mini PC, bare metal, 16 cores | Control plane, also runs workloads | `10.10.0.200` |
+| `intel-w-desktop` | Talos VM on my Linux desktop, 8 vCPU | Worker | `10.10.0.201` |
+| `intel-w-lenovothinkpad` | ThinkPad, bare metal, 8 threads | Worker | `10.10.0.202` |
 
-Three nodes is the minimum for a sensible cluster: one control plane, two workers. Everything runs on the OPNsense LAN (`10.0.0.0/24`), with DHCP reservations in Kea tied to each node's MAC so the IPs never drift.
+They all run Talos v1.14.8 and Kubernetes v1.37.4. [Homelab Hardware](/blog/homelab-hardware) has the machines themselves.
+
+It didn't start like this. The first cluster had its control plane in a VM on the Proxmox box, with two mini PCs as workers. In August 2026 I lost that cluster and the age key that encrypted its configs, so nothing in the repo could be decrypted. I generated a new one on the AMD box alone, and the two workers came later.
 
 ## Why Talos
 
-Three reasons Talos wins over Ubuntu, k3s, or Debian for a homelab cluster.
+No SSH, no shell, no host-level drift. Talos is API-driven. You configure it with YAML applied via `talosctl`. You *cannot* accidentally `apt upgrade` yourself into a broken kernel or leave a root shell in bash history.
 
-No SSH, no shell, no host-level drift. Talos is API-driven. You configure it with a single YAML file applied via `talosctl`. You *cannot* accidentally `apt upgrade` yourself into a broken kernel or leave a root shell in bash history.
+The root filesystem is read-only, and an upgrade swaps the whole OS image. No half-patched boxes.
 
-Immutable root filesystem. Upgrades swap the whole OS image. Rollbacks are one command. No half-patched boxes.
+The tradeoff: when something goes wrong, you can't just SSH in and poke. You debug through `talosctl logs`, `talosctl dmesg` and `talosctl read`.
 
-Kubernetes-first. Talos boots straight into containerd. Minimal surface area: fewer things to own, fewer things to break.
+## Two base configs, one patch per node
 
-The tradeoff: when something goes wrong, you can't just SSH in and poke. You debug through `talosctl logs`, `talosctl dmesg`, `talosctl read`. For a cluster you leave running, that's a feature.
+`talosctl gen config` gives you a `controlplane.yaml`, a `worker.yaml` and a `talosconfig`, which is the client certificate. I keep all three in the homelab repo. SOPS encrypts the keys and tokens inside the first two, and all of the third.
 
-## Picking the right Talos artifact
+What differs between machines lives in a patch:
 
-The [Talos releases page](https://github.com/siderolabs/talos/releases/latest) lists 30+ files. For this setup you only need two:
-
-| Artifact | What it's for |
-|----------|--------------|
-| `metal-amd64.iso` (~300 MB) | Installer for both the Proxmox VM *and* the bare-metal workers |
-| `talosctl-darwin-arm64` | CLI for your Mac (or `linux-amd64` if you manage from a Linux box) |
-
-Everything else is special-case. `metal-amd64.raw.zst` is for `qm importdisk` or `dd`-ing a physical disk (more steps than the ISO path). `metal-amd64-uki.efi` is direct UEFI boot, which is advanced. `vmlinuz-amd64` plus `initramfs-amd64.xz` is for PXE netboot.
-
-Verify the download:
-
-```bash
-shasum -a 256 metal-amd64.iso
-# compare against the published sha256sum.txt
+```
+provisioning/
+├── controlplane.yaml
+├── worker.yaml
+├── talosconfig
+└── nodes/
+    ├── amd-w-minipc.yaml
+    ├── intel-w-desktop.yaml
+    └── intel-w-lenovothinkpad.yaml
 ```
 
-Make `talosctl` executable and drop it on your PATH:
+A new machine boots the Talos ISO, takes a DHCP address and waits in maintenance mode. Then I send it the base and its patch together:
 
 ```bash
-chmod +x ~/Downloads/talosctl-darwin-arm64
-mv ~/Downloads/talosctl-darwin-arm64 ~/.bin/talosctl
+talosctl apply-config --insecure --nodes <dhcp-ip> \
+  --file <(sops -d provisioning/worker.yaml) \
+  --config-patch @provisioning/nodes/intel-w-desktop.yaml
 ```
 
-## 1. Control plane: Talos VM on Proxmox
+`--insecure` is only for this first apply, because the node has no identity yet. After it, every command authenticates with `talosconfig`.
 
-The CP lives as a VM on the Glovary alongside OPNsense. One host, two workloads.
+The `<( )` part matters to me. The decrypted config never lands on disk.
 
-Upload the ISO the same way as OPNsense (`local` → ISO Images → Upload). Then create a VM with the settings below. Same shape as the OPNsense one, different specs:
+### What the patch has to undo
 
-| Tab | Setting |
-|-----|--------|
-| General | Name `intel-c-firewall`, Start at boot ✅, Order `2` (after OPNsense) |
-| OS | `metal-amd64.iso`, Type: `Other` |
-| System | `q35`, BIOS `OVMF (UEFI)`, EFI disk on `local-lvm`, SCSI Controller `VirtIO SCSI single` |
-| Disks | SCSI 0, 32 GiB, Discard ✅, SSD emulation ✅, IO thread ✅ |
-| CPU | 2 cores, Type `host` |
-| Memory | `4096` MiB, Ballooning ❌, KSM ❌ |
-| Network | `vmbr2` (LAN), VirtIO, Firewall ❌, Multiqueue `2` |
+Talos merges a patch into the base. For the interface list, merging means appending, so adding the worker's address doesn't remove the control plane's. The VM's network card is called `enp1s0`, and so is the AMD box's. The patch has to delete the inherited entry by name before it adds its own:
 
-Same UEFI plus GPT gotchas as OPNsense: UEFI machine, GPT partition scheme, Talos boots.
-
-Boot the VM. The Talos install is hands-off. The live ISO comes up in maintenance mode, picks up its `.201` DHCP reservation, and waits for you to push a machineconfig via `talosctl apply-config`. No installer prompts. No partitioning dialogs. Just an IP and a pending config.
-
-## 2. Workers: Talos on bare metal
-
-For the AMD and ACEMAGIC mini PCs, the exact same ISO flashes to a USB stick:
-
-```bash
-# macOS BSD dd: lowercase m for block size
-diskutil list
-diskutil unmountDisk /dev/disk4
-sudo dd if=metal-amd64.iso of=/dev/rdisk4 bs=1m status=progress
-```
-
-*(If `dd` rejects `bs=1m`, [you're on GNU dd](/blog/dd-block-size-bsd-vs-gnu). Use `bs=1M`.)*
-
-Boot each mini PC from the USB. Talos detects the hardware, brings up the primary NIC, grabs its reserved IP via DHCP, and sits in maintenance mode, same as the CP VM.
-
-The workers don't need any keyboard or mouse interaction after the BIOS boot menu. Once they're sitting at their reserved IPs, you can walk away from the hardware and drive everything from your laptop.
-
-## 3. Generate the machineconfig
-
-On your Mac:
-
-```bash
-mkdir -p ~/.talos/homelab && cd ~/.talos/homelab
-talosctl gen config homelab https://10.0.0.201:6443
-```
-
-This produces three files: `controlplane.yaml` (the CP node config), `worker.yaml` (the worker config), and `talosconfig` (the client certificate bundle).
-
-Move `talosconfig` into place so `talosctl` finds it:
-
-```bash
-mkdir -p ~/.talos
-cp talosconfig ~/.talos/config
-```
-
-## 4. Apply configs and bootstrap
-
-```bash
-# apply to the control plane
-talosctl apply-config --insecure \
-  --nodes 10.0.0.201 \
-  --file controlplane.yaml
-
-# apply to each worker
-for w in 10.0.0.200 10.0.0.202; do
-  talosctl apply-config --insecure --nodes $w --file worker.yaml
-done
-
-# wait ~30s, then bootstrap etcd on the CP (ONCE, never again)
-talosctl bootstrap --nodes 10.0.0.201 --endpoints 10.0.0.201
-```
-
-`--insecure` is fine for the first apply because the node has no identity yet. After that, all further commands run mTLS-authenticated via `talosconfig`.
-
-## 5. Verify and get kubeconfig
-
-```bash
-# Set default endpoint + nodes so we don't repeat flags
-talosctl config endpoint 10.0.0.201
-talosctl config node 10.0.0.201 10.0.0.200 10.0.0.202
-
-# Cluster health
-talosctl health
-
-# Pull kubeconfig for kubectl
-talosctl kubeconfig ~/.kube/config
-
-# Sanity check
-kubectl get nodes
-```
-
-You should see all three nodes in `Ready` state within a minute or two.
-
-## 6. Pin the reservations in OPNsense
-
-Grab each node's MAC so Kea always hands out the same IP:
-
-```bash
-for node in 10.0.0.200 10.0.0.201 10.0.0.202; do
-  echo "=== $node ==="
-  talosctl -n $node get links -o json \
-    | jq -r 'select(.spec.type=="ether" and .spec.physical==true)
-        | "\(.metadata.id) \(.spec.hardwareAddr)"'
-done
-```
-
-Then in OPNsense → Services → Kea DHCPv4 → Reservations, add a host reservation per MAC with the matching IP. Future reboots lock to the same address even if the DHCP lease would've drifted.
-
-## What tripped me up (historic)
-
-My original Talos config was pinned to `10.0.0.x`, so when I first brought OPNsense up with the default `192.168.1.1/24` LAN, nothing could talk. The fix was to move OPNsense LAN to `10.0.0.0/24` so the existing Talos config just worked. Cheaper than re-applying machineconfigs to three nodes.
-
-Kubernetes API reachability is LAN-only on `10.0.0.201:6443`. From outside (an Azure node you add later, say) you need either a port forward, WireGuard, or [KubeSpan](https://www.talos.dev/v1.11/kubernetes-guides/network/kubespan/). My plan is KubeSpan, but it needs a reachable peer discovery endpoint. See `fix-azure-etcd.sh` in my branch notes.
-
-Don't `bootstrap` twice. Running `talosctl bootstrap` on a control plane that already has an etcd cluster will corrupt state. There's a reason it's a separate command. It's the one you run exactly once.
-
-## What's next
-
-With three nodes `Ready`, the cluster is functional but bare. Next in this series:
-
-- [The minimum Kubernetes knowledge actually needed to be productive](/blog/kubernetes-knowledge-i-need)
-- Storage: Longhorn or Rook-Ceph on the ACEMAGIC's NVMe
-- GitOps: FluxCD reconciling from a bare repo
-- Ingress, cert-manager, and LetsEncrypt via DNS-01 (since the API is LAN-only)
-- Observability: [visualizing the whole rack in Grafana](/blog/god-mode-visualizing-infrastructure)
-
-That's the ladder. One rung at a time.
-
+```yaml
+machine:
+  network:
+    hostname: intel-w-desktop
+    interfaces:
+      - interface: enp1s0
+        $patch: delete
+      - deviceSelector:
+          hardwareAddr: "52:54:00:10:20:50"
+        dhcp: false
+        addresses:
+          - 10.10.0.201/24
+        routes:
+          - network: 0.0.0.0/0
+            gateway: 10.10.0.1
 ---
+apiVersion: v1alpha1
+kind: HostnameConfig
+$patch: delete
+```
 
-*The first time the cluster came up green I sat there refreshing `kubectl get nodes` for a minute, half-expecting a node to fall over. None did.*
+The second document is the same problem again. The base also carries a `HostnameConfig` set to `auto: stable`, and Talos rejects that next to a static hostname. So it goes.
+
+Yes, I could clean up `worker.yaml` instead. I haven't.
+
+## The installer image that took my sites down
+
+Talos has no package manager. If a node needs iSCSI tools or GPU firmware, they're baked into the installer image as system extensions. Longhorn needs `iscsi-tools`. Without it, `longhorn-manager` can't start.
+
+In September I found `amd-w-minipc` running a plain Talos image with no extensions. I'd reinstalled it from the wrong one. It was the node holding the storage, and 17 of my 24 sites had been down for about six days. Nine of 19 volumes had their only copy there. Longhorn doesn't back up a faulted volume, so their newest backups were from before it broke.
+
+Nothing had alerted me. It does now.
+
+So each patch pins its own image:
+
+```yaml
+machine:
+  install:
+    image: factory.talos.dev/installer/53513e54bb39...785c0d83:v1.14.8
+    disk: /dev/vda
+```
+
+The long part is a schematic ID from the [Talos Image Factory](https://factory.talos.dev/). You post it a list of extensions and it answers with an ID:
+
+```yaml
+# schematic.yaml
+customization:
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/qemu-guest-agent
+      - siderolabs/iscsi-tools
+      - siderolabs/util-linux-tools
+```
+
+```bash
+curl -X POST --data-binary @schematic.yaml https://factory.talos.dev/schematics
+```
+
+Post the same file and you get the same ID back. Order counts, though. I swapped the first two lines and got a different ID for the same three extensions.
+
+| Node | Extensions |
+|------|------------|
+| `amd-w-minipc` | `iscsi-tools`, `util-linux-tools`, `amdgpu`, `amd-ucode` |
+| `intel-w-desktop` | `iscsi-tools`, `util-linux-tools`, `qemu-guest-agent` |
+| `intel-w-lenovothinkpad` | `iscsi-tools`, `util-linux-tools`, `i915`, `intel-ucode` |
+
+The boot ISO should come from the same schematic, not from the Talos releases page:
+
+```
+https://factory.talos.dev/image/<schematic>/v1.14.8/metal-amd64.iso
+```
+
+To see what a node really has, ask it:
+
+```bash
+talosctl -e 10.10.0.200 -n 10.10.0.201 get extensions
+```
+
+## Bootstrapping the control plane
+
+The control plane gets one extra step. Once it has its config, etcd waits for you to tell it it's the first member:
+
+```bash
+talosctl -e 10.10.0.200 -n 10.10.0.200 bootstrap
+talosctl -e 10.10.0.200 -n 10.10.0.200 health
+talosctl -e 10.10.0.200 -n 10.10.0.200 kubeconfig
+```
+
+You run `bootstrap` once in the life of a cluster. If I ever rebuild this node, it won't be that command either. It'll be `bootstrap --recover-from` with one of the nightly etcd snapshots.
+
+## The worker that lives on my desktop
+
+`intel-w-desktop` is a libvirt VM on the machine I work on. A script builds it: 16 GiB of RAM, a whole NVMe disk, and a bridge called `br0`. The bridge puts it on the LAN like any other box.
+
+That bridge breaks in two ways.
+
+Docker runs on the same desktop. It loads `br_netfilter` and sets the `FORWARD` chain to drop, which silently drops the VM's bridged traffic. The script turns that off:
+
+```
+net.bridge.bridge-nf-call-iptables = 0
+net.bridge.bridge-nf-call-ip6tables = 0
+net.bridge.bridge-nf-call-arptables = 0
+```
+
+The second one is timing. If `br0` gets re-created while the VM is running, the VM's port falls out of it and the node goes `NotReady`. The VM is fine. It just isn't plugged into anything:
+
+```bash
+sudo ip link set vnet0 master br0
+```
+
+## The worker that's a ThinkPad
+
+It has one 1 TB disk, and Talos would let its own partition grow to fill it. I wanted most of that for Longhorn. So the patch caps the system side at 100 GiB and makes a user volume from the rest:
+
+```yaml
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+provisioning:
+  maxSize: 100GiB
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: portable
+provisioning:
+  diskSelector:
+    match: system_disk
+  minSize: 500GiB
+  grow: true
+```
+
+It also has to be wired. Talos has no Wi-Fi.
+
+Its address comes from a DHCP reservation in OPNsense, and the first boot didn't get it. It came up on `10.10.0.110` from the pool instead. Getting it onto `.202` wasn't enough. Flannel had written the old address into an annotation on the node and kept advertising it, so pods there couldn't reach the rest of the cluster. Deleting that node's `kube-flannel` pod makes it register again.
+
+## Starting with the internet down
+
+By default Talos waits for the clock to sync before it starts etcd or the kubelet. It waits forever. A power cut during an internet outage would have left me with three healthy machines and no cluster.
+
+```yaml
+machine:
+  time:
+    servers:
+      - time.cloudflare.com
+      - 162.159.200.1
+    bootTimeout: 2m0s
+```
+
+After two minutes the node starts on its own clock and keeps trying in the background.
+
+Images were the other half. A pod can't move to a node that has never pulled its image if there's no internet to pull it from. So every patch also points the registries at a cache on the LAN:
+
+```yaml
+apiVersion: v1alpha1
+kind: RegistryMirrorConfig
+name: docker.io
+endpoints:
+  - url: http://10.10.0.203:5000/v2/docker.io
+    overridePath: true
+```
+
+There's one of those per registry. If the cache is down, Talos goes to the real registry.
+
+## What this doesn't give me
+
+There's one control plane node. When `amd-w-minipc` reboots, the Kubernetes API is gone until it's back. Three machines don't change that, because only one of them runs etcd.
+
+And this part isn't GitOps. Flux applies everything under `cluster/` when I push. Nothing applies `provisioning/`. If I edit a patch and forget to run it, the repo and the node disagree and nobody tells me. So I do a dry run first and read the diff:
+
+```bash
+talosctl -e 10.10.0.200 -n 10.10.0.201 apply-config --mode=no-reboot --dry-run \
+  --file <(sops -d provisioning/worker.yaml) \
+  --config-patch @provisioning/nodes/intel-w-desktop.yaml
+```
+
+If it shows anything I didn't just change, I sort that out before I apply.
+
+What runs on top of all this is in [My Home Lab](/blog/my-home-lab), and the storage is in [Longhorn: Distributed Storage](/blog/longhorn-distributed-storage).
