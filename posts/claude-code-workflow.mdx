@@ -2,10 +2,11 @@
 title: Claude Code in My Developer Workflow
 slug: claude-code-workflow
 publishedAt: '2026-03-12'
+updatedAt: '2026-12-25'
 summary: >-
-  How I integrated Claude Code into my worktree and branch notes system:
-  session hooks, automatic context loading, and AI that remembers where
-  I left off.
+  How Claude Code fits into my worktree setup: what a session knows when it
+  starts, where the plan lives, and which rules I moved out of the instructions
+  and into hooks.
 image: /images/claude-code-workflow/cover.webp
 tags:
   - AI
@@ -16,161 +17,159 @@ series:
   title: Developer Workflow
   order: 3
 repos:
-  workspan: '3e359f2'
+  workspan: 2c0e6ae
 repo_paths:
   workspan:
     - config/stow/claude/.claude/settings.json
+    - config/AGENTS.md
+    - crates/bn-cli/src/cmd/hook.rs
+    - crates/bn-cli/src/cmd/hook
 ---
 
-In the previous posts I covered [worktrees](/blog/git-worktrees-bare-repos) for parallel branches and [branch notes](/blog/branch-notes-per-branch-tracking) for per-branch context tracking. This post is about what happens when you plug an AI coding assistant into that system.
+Every Claude Code session starts knowing nothing. It can read the code, but it can't see which task the branch is for, what I decided last week, or that another agent is already working one directory over.
 
-I use [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), Anthropic's CLI tool that runs in the terminal and can read, write, and execute code. The interesting part isn't the AI itself. It's how it interacts with the workflow I already had.
+My first answer was a note per branch. A hook printed it at the start of the session, and the instructions told Claude to keep it up to date. I [wrote about those notes](/blog/branch-notes-per-branch-tracking). They're gone now, and so is `bn`, the tool that kept them. [`workspan`](https://github.com/eduuh/workspan) replaced it, and the job the note did got split up.
 
-## The session hook
+| What the note held | Where it lives now |
+|--------------------|--------------------|
+| The plan and what "done" means | The task's own document |
+| What happened in past sessions | Captured by Entire, not written by hand |
+| Facts about the repo | A reference file per repo |
+| Rules about how to work | One instructions file, plus hooks |
 
-Claude Code supports hooks. They're shell commands that run at specific lifecycle events. I have one that fires at session start:
+The [worktrees](/blog/git-worktrees-bare-repos) underneath haven't changed. One branch, one folder, and one agent per folder.
+
+## Starting a session
+
+The settings file in the repo runs two hooks when a session starts:
+
+```json
+"SessionStart": [
+  {
+    "matcher": "startup",
+    "hooks": [
+      {
+        "type": "command",
+        "command": "\"$HOME/.config/bn/workspan\" hook session-start",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "\"$HOME/.config/bn/workspan\" hook draft-pr-nudge",
+        "timeout": 5
+      }
+    ]
+  }
+]
+```
+
+The first one runs a short health check and lists the agents that are live on the machine. The second one speaks up only when the branch has never been pushed. Then it prints one line telling Claude to open a draft PR before doing anything else.
+
+I found out something about the first one while writing this. It prints to stderr. Claude Code adds a `SessionStart` hook's stdout to the context, and Claude never sees stderr from a hook that exits 0. So the health check isn't telling Claude anything. The draft PR line goes to stdout, and that one does get through.
+
+Neither hook loads the task. A hook runs before I've typed anything, so it can't know what I'm about to ask for. The instructions cover that part:
+
+```bash
+workspan discover "rewrite three outdated blog drafts"
+```
+
+That prints the task, the path to its document, and up to three workflows that match what I described. A workflow is a markdown file with the steps for one kind of job, like refreshing a blog post or resolving a merge conflict. For that command it found the one for refreshing posts and the one for writing like me.
+
+## The plan lives on the task
+
+`workspan task add "..."` makes a task. `workspan task doc <id>` opens the long version, which starts as a template:
+
+```markdown
+## Context
+
+## Why
+
+## Done When
+- [ ]
+
+## Investigation
+
+## Open questions
+```
+
+"Done When" is the part that does the work. A check called the SMART gate reads it before an agent gets to run the task.
+
+A branch note belonged to one branch. A task doesn't. It can exist before there's a branch, and it's still there after the merge.
+
+## One file of instructions
+
+Claude Code reads `~/.claude/CLAUDE.md`. Mine pulls in a second file that isn't written for Claude at all:
+
+```markdown
+@~/.bn/config/repo/config/AGENTS.md
+```
+
+That's `config/AGENTS.md` in the workspan repo. Its title says "harness-neutral", because Copilot works from the same rules. It covers how to track work, how to message another agent, when to commit, and which machine to run things on.
+
+It's about 1,500 words. Every session pays for all of them.
+
+## Rules that don't depend on being read
+
+An instruction is something the model can miss. A hook runs every time. So some of the rules are hooks now:
+
+| When | Hook | What it does |
+|------|------|--------------|
+| Before a Bash command | `guard-git` | Refuses destructive git commands |
+| After a `git commit` | `autopush` | Pushes the feature branch, never the default one |
+| After a `gh pr merge` | `merge-cleanup` | Removes the worktree once the PR is merged |
+| Prompt, notification, stop | `tmux-agent` | Sets the state badge on the tmux window |
+
+`guard-git` is the strict one. It gets the command as JSON and can answer with a refusal:
+
+```bash
+echo '{"tool_name":"Bash","tool_input":{"command":"git reset --hard HEAD~1"}}' \
+  | workspan hook guard-git
+```
 
 ```json
 {
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bn --cat 2>/dev/null || echo 'No branch note for this directory'",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Blocked by workspan guard: reset --hard. Ask the user, or set BN_GUARD_OFF=1 for an approved run."
   }
 }
 ```
 
-When I open Claude Code in any worktree, the first thing it sees is the branch note. The goal, the open todos, the blockers, the decisions made so far. Before I type a single word, it has context.
+It refuses force-pushes, `reset --hard`, `branch -D`, `clean -f`, deleting a remote branch, and `git add .`. It also refuses a bare `git stash`. That last one looks harmless until you use worktrees. They all share one stash, so one agent's `git stash pop` can pull another agent's changes into the wrong branch.
 
-This matters more than it sounds. Without the hook, every session starts with "let me look at what we're working on". Reading files, checking git log, asking questions. With the hook, the AI already knows the branch is about adding an Azure VM to the cluster, that the etcd CA key is missing, and that KubeSpan peer discovery is blocked.
+The badge is what lets me run several of these at once. The window tells me which agent is waiting, so I don't have to go looking. That's [its own post](/blog/teaching-tmux-what-done-means).
 
-## The CLAUDE.md Instructions
+## Letting it run without asking
 
-Claude Code reads a `CLAUDE.md` file for project-specific instructions. My global one tells it how to use the branch notes system:
+On 29 November I turned the permission prompts off, and went back to `auto` mode the same day. On 11 December I turned them off again, this time with a sandbox around Bash:
 
-```markdown
-## Branch Notes (`bn`) Lifecycle
-
-`bn` is the primary tool for tracking work per branch.
-Use it throughout every session.
-
-### During the session
-- **Proactively record** as you work — don't wait to be asked:
-  - `bn add todo "text"` — something that needs doing
-  - `bn add blocker "text"` — what's blocking progress
-  - `bn add decision "text"` — architectural choice with rationale
-  - `bn add research "text"` — something to investigate later
-- **Mark todos done immediately when completed**
-- **Save longer artifacts** to the note folder
+```json
+"permissions": { "defaultMode": "bypassPermissions" },
+"sandbox": {
+  "enabled": true,
+  "filesystem": {
+    "denyRead": ["~/.ssh", "~/.config/gh", "~/.gnupg", "~/.aws", "~/.config/op"]
+  }
+}
 ```
 
-The key word is "proactively." I don't tell Claude to update the branch note after every step. The instructions say to do it reflexively, the same way I would. When it finishes a task, it checks it off. When it discovers something unexpected, it records a blocker. When it makes a design choice, it logs a decision.
+That's trimmed. The full version also lists the directories a command can write to and the domains it can reach. A sandboxed command can't read my SSH keys, whatever it was told to do.
 
-The result is that at the end of a session, the branch note accurately reflects what happened, even if I wasn't paying close attention.
+There's one exception. When `workspan` launches an agent to review a pull request somebody else wrote, it pins that agent to the default mode. That one asks.
 
-## What this looks like in practice
+## Memory
 
-Here's a real example. I tell Claude to write three blog posts for a series. It:
+Claude Code keeps its own notes between sessions, one fact per file, with an index that loads at the start. Mine hold things that aren't in any repo. One says I've decided against off-site backups for the homelab, so a new session doesn't suggest them again.
 
-1. Creates tasks in its internal tracker
-2. Records the series decision in the branch note:
-   ```bash
-   bn add decision "Series: Developer Workflow — 3 posts: worktrees, branch notes, Claude Code"
-   ```
-3. Adds todos for each post:
-   ```bash
-   bn add todo "Write post 1: Bare repos + worktrees"
-   bn add todo "Write post 2: Branch notes"
-   bn add todo "Write post 3: Claude Code integration"
-   ```
-4. As it finishes each post, marks the todo done
-5. Commits after each post (not one big batch at the end)
+If a fact belongs to a repo, it goes in that repo's reference file instead, where Copilot can read it too.
 
-If I close the session and come back tomorrow, the hook loads the branch note and Claude sees exactly what's done, what's left, and what decisions were made.
+## Where it leaks
 
-## Incremental Commits
+`guard-git` reads the command, not what the command does. `git reset --hard` is refused. `bash fix.sh` with the same line inside it goes straight through. I checked.
 
-My CLAUDE.md instructs Claude to commit incrementally:
+The sandbox has a hole of its own, on purpose. `git`, `gh`, `ssh`, `tmux` and `workspan` run outside it, because they need the keys and sockets it hides. So for git, what's left is the guard and a short deny list in the same settings file.
 
-```markdown
-## Git Commits
+And none of it works on a machine that doesn't have it. To check this post, I had an agent on my desktop run `git reset --hard` in an empty throwaway repo. It ran. The guard was fine. The desktop had its own small `settings.json` where the one from the repo should have been, so there were no hooks, no sandbox and no deny list. The permission prompts were off.
 
-Commit after each logical unit completes.
-Use conventional commit messages: feat:, fix:, chore:, refactor:
-Don't wait until the user asks to commit —
-create commits naturally as milestones are reached.
-```
-
-This is how I work manually: small, frequent commits. It was easy to extend that to the AI. Each completed post gets its own commit. Each bug fix gets its own commit. The git history stays readable.
-
-## Auto Memory
-
-Claude Code has a memory system that persists across conversations. I use it to store:
-
-- **User preferences:** "Don't add Co-Authored-By lines to commits"
-- **Repo structure:** Where bare repos live, how worktrees are organized
-- **Branch conventions:** "Main has published posts only, drafts has everything"
-
-These memories load automatically in every session. Combined with the branch note hook, the AI starts each session with both project-level memory and branch-level context.
-
-## Investigation Files
-
-When Claude does deep research (reading code, tracing execution paths, mapping dependencies), I have it save findings to the branch note directory:
-
-```bash
-note_dir=$(bn --path)
-# Write to: $note_dir/investigation-plan.md, $note_dir/debug-log.md
-```
-
-These files survive across sessions. If Claude spends twenty minutes understanding a codebase and I close the session, that understanding is saved. Next session, it can read its own notes instead of re-doing the work.
-
-## The feedback loop
-
-The most valuable part of this setup is the feedback loop between human and AI working context:
-
-1. **I record things manually:** `bn add blocker "need API key from team"`. Claude sees this next session and works around it
-2. **Claude records things automatically:** decisions, completed todos, discovered blockers. I see these when I run `bn summary`
-3. **Both persist:** Whether I or Claude made the note, it's in the same place and follows the same format
-
-The branch note becomes a shared working document. I don't need to re-explain what happened last session. Claude doesn't need to re-discover what I already found.
-
-## What works well
-
-**Session continuity.** The hook + memory + branch notes mean that closing and reopening Claude Code feels like pausing and unpausing, not starting over.
-
-**Reduced babysitting.** Because the CLAUDE.md instructions are explicit about branch notes, commits, and proactive recording, I don't need to remind the AI to track its work. It just does it.
-
-**Cross-session visibility.** `bn summary` shows me what's happening across all branches, including work that Claude did while I was focused on something else.
-
-## What could be better
-
-**Context window limits.** Long branch notes with many todos can eat into the context window. I periodically clean up completed items to keep notes focused.
-
-**Investigation file discovery.** Claude doesn't automatically check what investigation files exist from previous sessions. I sometimes need to point it at them.
-
-**Hook limitations.** The SessionStart hook is text-only and has a timeout. For complex setup (like running a build script), it's not the right mechanism.
-
-## The Stack
-
-Putting it all together:
-
-| Layer | Tool | Purpose |
-|-------|------|---------|
-| Repos | Bare git + `wt` | Multiple branches as directories |
-| Context | `bn` | Per-branch notes, todos, decisions |
-| Sessions | Tmux + `tat` | Per-worktree terminal environments |
-| AI | Claude Code | Coding assistant with session hooks |
-| Memory | CLAUDE.md + auto-memory | Persistent project + user context |
-
-Each layer builds on the one below it. Worktrees make parallel branches possible. Branch notes make context switching painless. Claude Code makes that context available to an AI that can act on it.
-
-The result is a workflow where I can juggle a dozen branches across multiple repos, bring in an AI assistant at any point, and not lose a single thread of context.
+Entire isn't installed there either. The instructions talk about it as if it were. On that desktop, what one session tells the next is whatever made it into the task, the commits and the memory files.
