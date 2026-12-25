@@ -1,0 +1,130 @@
+---
+title: Is My Homelab Busy?
+slug: homelab-activity-dashboard
+publishedAt: '2026-12-25'
+summary: >-
+  My dashboard was good at telling me every app was up. It was bad at telling me
+  what the machines were doing. So I built four static pages behind nginx that read
+  Prometheus, and switched Glance off eight minutes after they went live.
+image: /images/covers/homelab-activity-dashboard.webp
+imageLight: /images/covers/homelab-activity-dashboard.light.webp
+tags:
+  - Self-Hosted
+  - Kubernetes
+  - Infrastructure
+published: true
+status: published
+series:
+  title: Home Lab
+  order: 14
+---
+
+Is the homelab busy right now, and with what? It could be a backup. It could be a download, or Longhorn copying a volume to another node.
+
+I had a dashboard, [Glance](https://github.com/glanceapp/glance), and it's good at a different question: is everything up?
+
+![Glance's Infra tab on 24 December 2026: nodes, Longhorn volumes, database backups and a list of services reporting OK](/images/glance-infra-2026-12-24.webp)
+
+It had pieces of the answer. Playback and downloads were on the Media tab. Rebuild progress was on this one. Backups showed their age, not whether one was running. I had to add it up myself.
+
+So on 25 December I built a page for that one question.
+
+## One page that says what's going on
+
+![The Activity page: a cloud, a mini PC, a desktop, a ThinkPad and a backup disk drawn on a desk, each with its load, above cards for running jobs, top CPU users and a day of deployments](/images/homelab-activity-dashboard/activity.webp)
+
+The word at the top is the answer. It says Quiet, Working, Busy or Very busy, with the reason next to it. Busy means a node has been over 50% CPU for five minutes, or is waiting on its disk. Very busy means 80%.
+
+The drawing is live. Each machine has ten lights for its CPU, the fans turn faster under load, and dots move along the cable during a download, a backup or a volume rebuild.
+
+Under Deployments, every dot is a commit that reached `main` in the last 24 hours, and the circled one is what the cluster runs now. There were 60 of them when I took this. It was that kind of day.
+
+Further down is the last 24 hours:
+
+![A 24-hour timeline: CPU for three machines on top, and below it one row per scheduled job with a mark for every run](/images/homelab-activity-dashboard/activity-jobs.webp)
+
+CPU on top, jobs underneath, one shared time axis. When a line jumps, look straight down to see which job ran then. A failed run turns red.
+
+Authentik's blueprint job runs every five minutes, which is 289 marks a day. Anything over 48 runs gets left out of the chart and named under it.
+
+## Static files and nginx
+
+There's no backend. It's HTML, CSS and JavaScript in a ConfigMap, served by a stock nginx image with a 64 MiB memory limit. The browser asks nginx, and nginx asks Prometheus.
+
+Some of what I wanted isn't in Prometheus. SABnzbd knows the download queue and Jellyfin knows who's watching. Both want an API key, and both keys can do far more than read. SABnzbd has one key for everything.
+
+I didn't want to hand that to a browser. So nginx writes each request itself:
+
+```nginx
+location = /api/downloads {
+  limit_except GET { deny all; }
+  set $args "";
+  proxy_method POST;
+  proxy_set_header Content-Type application/x-www-form-urlencoded;
+  proxy_set_body "mode=queue&limit=10&output=json&apikey=${SABNZBD_API_KEY}";
+  proxy_pass http://sabnzbd.media.svc.cluster.local:8080/api;
+}
+```
+
+It throws the browser's query string away and sends a fixed body. The page can read the queue. It can't delete anything from it, because there's no way to ask. The key travels in a POST body so it stays out of the access logs.
+
+The whole thing sits behind [Authentik](https://goauthentik.io/), and a NetworkPolicy lets only the ingress and Prometheus reach the pod.
+
+## Every app is one line
+
+![The Apps page: a search box, filters by machine, and cards for each app with its status, response time and a strip of the last 24 hours](/images/homelab-activity-dashboard/apps.webp)
+
+Activity alone wouldn't have replaced Glance. I also needed the list of apps and whether they're up.
+
+All 55 live in one file, `apps.json`:
+
+```json
+{"targets": ["http://memos.memos.svc.cluster.local:80"],
+ "labels": {"app": "Memos", "__group": "Documents and photos",
+            "__link": "https://memos.eduuh.com", "__icon": "di:memos",
+            "__top": "5", "__about": "Quick notes"}}
+```
+
+That's the format Prometheus uses for HTTP service discovery. The page fetches the file to draw the cards. Prometheus fetches the same file to know what to check, and has a [blackbox exporter](https://github.com/prometheus/blackbox_exporter) call each address once a minute. Prometheus drops labels that start with `__`, so the icons and descriptions never end up in the metrics.
+
+A new app is one line. The card and the check both come from it, so they can't disagree.
+
+Two of the 55 failed when I first tested the checks. Sonarr and the runner behind my DSA site only accept the callers their NetworkPolicy names, and the exporter was a new caller. The policies were doing their job.
+
+## Health, and a closer look
+
+![The Health page: seven green lamps for alerts, apps, machines, backups, volumes, git changes and certificates, with grids and rings below](/images/homelab-activity-dashboard/health.webp)
+
+Seven lamps. Green, amber, red, or grey when there's no data. Grey matters, because a check that can't see anything shouldn't look like a pass. [I've been caught by that before](/blog/checks-that-lied).
+
+The backup bars fill up as time passes. A full bar means the backup is late.
+
+Clicking a machine opens everything about it:
+
+![The ThinkPad's panel: load per thread, memory, a day of CPU, temperature and network, the apps using the most, disks and versions](/images/homelab-activity-dashboard/machine.webp)
+
+The spike near the end of the network chart is that afternoon, when I gave the ThinkPad's disk to [Longhorn](/blog/longhorn-distributed-storage) and replicas started landing on it.
+
+## What went wrong
+
+My first version was mostly text. It had the facts and I still had to read all of them, so I redid it with charts.
+
+Then the drawing came out wrong in my own browser. The navy machines were beige and the white cloud was black. I use Dark Reader, and it was inverting a page that was already dark. One tag makes it leave the page alone:
+
+```html
+<meta name="darkreader-lock">
+```
+
+Errors needed work too. At first a pod restart put a "502" on the screen. Now the page retries, keeps quiet for the first 45 seconds, and then says what's missing and how old the numbers are.
+
+I'd written in the pull request that Glance would go once the new pages had been used for a while. That while was eight minutes.
+
+## What it can't do
+
+It runs in the cluster it watches. If the ingress, Authentik or the node under it goes down, so does the page. It's for looking at, and [the alerts that reach my phone](/blog/who-gets-woken) are a separate thing.
+
+Most of the uptime strips in these screenshots are grey. The checks were about two hours old, and I'd rather show no data than guess.
+
+And I own all of it now. Glance had other people fixing its bugs.
+
+The code is in [cluster/apps/activity](https://github.com/eduuh/homelab/tree/main/cluster/apps/activity).
