@@ -18,7 +18,7 @@ series:
   title: Home Lab
   order: 14
 repos:
-  homelab: 9201d03
+  homelab: cea50c3
 repo_paths:
   homelab:
   - cluster/apps/activity
@@ -42,6 +42,8 @@ So on 25 December I built a page for that one question.
 The word at the top is the answer. It says Quiet, Working, Busy or Very busy, with the reason next to it. Busy means a node is averaging over 50% CPU across five minutes, has filled its network link, or is waiting on storage. Very busy means 80% CPU.
 
 The drawing is live. Each machine has ten lights for its CPU, the fans turn faster under load, and dots move along the cable during a download, a backup or a volume rebuild.
+
+Running now lists the work itself: jobs, downloads, deployments, apps starting a new version. When there's nothing to list, it names the last job to finish and the last thing I deployed.
 
 Under Deployments, every dot is a commit that reached `main` in the last 24 hours, and the circled one is what the cluster runs now. There were 60 of them when I took this. It was that kind of day.
 
@@ -122,6 +124,14 @@ Then the drawing came out wrong in my own browser. The navy machines were beige 
 ```
 
 Errors needed work too. At first a pod restart put a "502" on the screen. Now the page retries, keeps quiet for the first 45 seconds, and then says what's missing and how old the numbers are.
+
+The same evening I broke the whole Activity page. `site.js` is shared by all the pages and declares `const FULL = 90`. I added a `FULL` of my own to the Activity page, and the browser refused to run its script:
+
+```
+SyntaxError: Identifier 'FULL' has already been declared
+```
+
+One line, and nothing on the page loaded. The fix was on `main` seven minutes later. No check on the pull request opens the page in a browser, so none of them could have caught it.
 
 I'd written in the pull request that Glance would go once the new pages had been used for a while. That while was eight minutes.
 
