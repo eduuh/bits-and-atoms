@@ -17,6 +17,12 @@ status: published
 series:
   title: Home Lab
   order: 14
+repos:
+  homelab: 9201d03
+repo_paths:
+  homelab:
+  - cluster/apps/activity
+  - cluster/apps/activity.yaml
 ---
 
 Is the homelab busy right now, and with what? It could be a backup. It could be a download, or Longhorn copying a volume to another node.
@@ -33,7 +39,7 @@ So on 25 December I built a page for that one question.
 
 ![The Activity page: a cloud, a mini PC, a desktop, a ThinkPad and a backup disk drawn on a desk, each with its load, above cards for running jobs, top CPU users and a day of deployments](/images/homelab-activity-dashboard/activity.webp)
 
-The word at the top is the answer. It says Quiet, Working, Busy or Very busy, with the reason next to it. Busy means a node has been over 50% CPU for five minutes, or is waiting on its disk. Very busy means 80%.
+The word at the top is the answer. It says Quiet, Working, Busy or Very busy, with the reason next to it. Busy means a node is averaging over 50% CPU across five minutes, has filled its network link, or is waiting on storage. Very busy means 80% CPU.
 
 The drawing is live. Each machine has ten lights for its CPU, the fans turn faster under load, and dots move along the cable during a download, a backup or a volume rebuild.
 
