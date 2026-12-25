@@ -2,7 +2,7 @@
 title: 'From Commit to Live: My Zero-Touch Deployment Pipeline'
 slug: zero-touch-deployment-pipeline
 publishedAt: '2026-05-05'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-25'
 summary: >-
   How I automated the deployment of this Next.js blog using GitHub Actions and
   Docker.
@@ -32,7 +32,7 @@ I hate manual deployments. They are slow, error-prone, and boring. Here is how I
 3.  **Build:** If tests pass, it builds a Docker image of the Next.js app.
 4.  **Deploy:** The image is pushed to GHCR, and the same workflow commits its `sha-<short>@sha256` pin into `cluster/apps/blog.yaml` in my homelab repo. Flux sees the commit and rolls the new image out.
 
-A new post doesn't need steps 2 to 4 any more. The blog's pod in my homelab runs git-sync, which pulls the posts from `main` every 30 seconds. A new image only gets pinned when the site's code changes.
+A new post doesn't need steps 2 to 4 any more. The blog's pod in my homelab runs git-sync, which pulls the posts from `main` every 30 seconds. A new image gets pinned when the site's code changes, or when the monorepo moves its own pinned copy of the posts.
 
 ## Key Tools
 

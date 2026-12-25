@@ -2,6 +2,7 @@
 title: Scoring Browser TTS Voices So Read-Aloud Doesn't Sound Like Zarvox
 slug: scoring-browser-tts-voices
 publishedAt: '2026-04-18'
+updatedAt: '2026-12-25'
 summary: The Web Speech API hands you 100+ SpeechSynthesisVoice objects, half of which sound like a 1989 Macintosh. Here's a tiny scoring function that picks a good default consistently.
 image: /images/scoring-browser-tts-voices/cover.webp
 tags:
@@ -15,9 +16,10 @@ repo_paths:
     - libs/frontend/content-kit/src/components/blog/TextToSpeech.tsx
 ---
 
-The blog has a "read this post aloud" button. The implementation is
-maybe twenty lines of `SpeechSynthesisUtterance`. The actually hard
-part, and the part that took the most iteration, is picking a
+The blog has a "read this post aloud" button. It feeds the post
+to `SpeechSynthesisUtterance` in chunks of up to 400 characters, because
+Chrome silently stops long ones after about 15 seconds. The actually
+hard part, and the part that took the most iteration, is picking a
 *default voice* that doesn't make the listener immediately turn it
 off.
 

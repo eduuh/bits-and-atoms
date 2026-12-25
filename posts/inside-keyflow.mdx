@@ -2,6 +2,7 @@
 title: 'Inside keyflow: a Remapper and the Designer That Builds Its Layouts'
 slug: inside-keyflow
 publishedAt: '2026-12-18'
+updatedAt: '2026-12-25'
 summary: >-
   How keyflow turns one JSON file into a keyboard layout: a five-step processor
   pipeline for every key press, golden tests that pin its behaviour, and a web
@@ -177,8 +178,8 @@ built with Next.js, React and Zustand. It runs entirely in the browser.
 
 Each key shows the physical key in the corner and its output in the middle. The
 small coloured badges underneath are layer bindings. Each layer is a tab with
-its trigger and a count of mappings. The **Layouts** button loads Eduuh-DH
-from the community list, so you can start from mine.
+its trigger and a count of mappings. A new session starts blank. **New layout**
+lists Eduuh-DH as a starting point, so you can start from mine.
 
 ### Pick a key, pick an output
 
@@ -219,8 +220,8 @@ the top picks **Shared**, **Linux**, **Windows** or **macOS**.
 </div>
 
 Shared is the base. Picking Linux shows the merged result keyflow will run on
-Linux, and any edit goes into that platform's override. The chips show which
-sections are overridden and which are inherited. The merge rules are simple on
+Linux, and any edit goes into that platform's override. On the **Settings** page,
+chips show which sections are overridden and which are inherited. The merge rules are simple on
 purpose:
 
 - Remaps merge key by key. Clearing an override brings the Shared binding back.
@@ -235,8 +236,8 @@ same document back, comments and all. A Playwright test checks that round trip.
 
 ### Exporting pictures
 
-The pictures of layers in my layout post come out of the designer too. The
-export dialog renders the keyboard with every layer binding and highlights a
+The pictures of layers in my layout post come out of the designer too. **Export
+image**, under **More**, renders the keyboard with every layer binding and highlights a
 category: letters, numbers, symbols, arrows, function keys.
 
 <div className="dark:hidden">
@@ -272,6 +273,7 @@ covers the main ANSI block well. Function keys, the numpad and media keys work
 in JSON but are second-class in the editor.
 
 If you want to try it, open the [designer](https://eduuh.github.io/keyflow/),
-load Eduuh-DH from **Layouts**, change a key, and download the JSON. Then grab
+pick Eduuh-DH under **New layout**, change a key, and hit **Save config** to
+download the JSON. Then grab
 a build from the [releases page](https://github.com/eduuh/keyflow/releases) and
 point it at your file.
