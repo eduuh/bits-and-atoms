@@ -2,7 +2,7 @@
 title: "Talos Kubernetes on a Mini PC, a VM and a ThinkPad"
 slug: talos-kubernetes-on-mini-pcs
 publishedAt: '2026-04-19'
-updatedAt: '2026-12-25'
+updatedAt: '2026-12-26'
 summary: >-
   Three different machines run my Talos cluster from two base configs and one
   small patch per node. How a node joins, what each patch has to undo, and the
@@ -18,7 +18,7 @@ series:
   title: Home Lab
   order: 9
 repos:
-  homelab: cea50c3
+  homelab: 12522d3
 repo_paths:
   homelab:
     - provisioning/controlplane.yaml
@@ -177,7 +177,7 @@ You run `bootstrap` once in the life of a cluster. If I ever rebuild this node, 
 
 ## The worker that lives on my desktop
 
-`intel-w-desktop` is a libvirt VM on the machine I work on. A script builds it: 16 GiB of RAM, a whole NVMe disk, and a bridge called `br0`. The bridge puts it on the LAN like any other box.
+`intel-w-desktop` is a libvirt VM on the machine I work on. A script builds it: 32 GiB of RAM, a whole NVMe disk, and a bridge called `br0`. The bridge puts it on the LAN like any other box.
 
 That bridge breaks in two ways.
 
