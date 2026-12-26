@@ -2,6 +2,7 @@
 title: Is My Homelab Busy?
 slug: homelab-activity-dashboard
 publishedAt: '2026-12-25'
+updatedAt: '2026-12-26'
 summary: >-
   My dashboard was good at telling me every app was up. It was bad at telling me
   what the machines were doing. So I built four static pages behind nginx that read
@@ -18,11 +19,18 @@ series:
   title: Home Lab
   order: 14
 repos:
-  homelab: cea50c3
+  homelab: 12522d3
 repo_paths:
   homelab:
   - cluster/apps/activity
   - cluster/apps/activity.yaml
+changelog:
+  - date: '2026-12-26'
+    changes:
+      - A fifth page, Firewall
+      - Running now names CI jobs
+      - Deploys made by hand get their own mark, and the legend filters the dots
+      - A test now opens every page in a browser on each pull request
 ---
 
 Is the homelab busy right now, and with what? It could be a backup. It could be a download, or Longhorn copying a volume to another node.
@@ -43,9 +51,9 @@ The word at the top is the answer. It says Quiet, Working, Busy or Very busy, wi
 
 The drawing is live. Each machine has ten lights for its CPU, the fans turn faster under load, and dots move along the cable during a download, a backup or a volume rebuild.
 
-Running now lists the work itself: jobs, downloads, deployments, apps starting a new version. When there's nothing to list, it names the last job to finish and the last thing I deployed.
+Running now lists the work itself: jobs, CI jobs with the repo they're for, downloads, deployments, apps starting a new version. When there's nothing to list, it names the last job to finish and the last thing I deployed.
 
-Under Deployments, every dot is a commit that reached `main` in the last 24 hours, and the circled one is what the cluster runs now. There were 60 of them when I took this. It was that kind of day.
+Under Deployments, every dot is a commit that reached `main` in the last 24 hours, and the circled one is what the cluster runs now. A deploy I push by hand with wira360's local script is a purple square. Clicking the legend filters the dots. There were 60 of them when I took this. It was that kind of day.
 
 Further down is the last 24 hours:
 
@@ -84,7 +92,7 @@ The whole thing sits behind [Authentik](https://goauthentik.io/), and a NetworkP
 
 Activity alone wouldn't have replaced Glance. I also needed the list of apps and whether they're up.
 
-All 55 live in one file, `apps.json`:
+All 56 live in one file, `apps.json`:
 
 ```json
 {"targets": ["http://memos.memos.svc.cluster.local:80"],
@@ -98,6 +106,8 @@ That's the format Prometheus uses for HTTP service discovery. The page fetches t
 A new app is one line. The card and the check both come from it, so they can't disagree.
 
 Two of the 55 failed when I first tested the checks. Sonarr and the runner behind my DSA site only accept the callers their NetworkPolicy names, and the exporter was a new caller. The policies were doing their job.
+
+I added a fifth page later, Firewall. It took internet use off the Activity page, and lists the devices that are new on the network.
 
 ## Health, and a closer look
 
@@ -131,7 +141,7 @@ The same evening I broke the whole Activity page. `site.js` is shared by all the
 SyntaxError: Identifier 'FULL' has already been declared
 ```
 
-One line, and nothing on the page loaded. The fix was on `main` seven minutes later. No check on the pull request opens the page in a browser, so none of them could have caught it.
+One line, and nothing on the page loaded. The fix was on `main` seven minutes later. No check on the pull request opened the page in a browser then, so none of them could have caught it. Now a test opens every page in headless Chrome on each pull request.
 
 I'd written in the pull request that Glance would go once the new pages had been used for a while. That while was eight minutes.
 
