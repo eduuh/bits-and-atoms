@@ -109,6 +109,41 @@ image: /images/hero.jpg
 ![Alt text](/images/screenshot.png)
 ```
 
+## Flashcards
+
+A post can carry a deck of flashcards in a sidecar file beside it,
+`posts/<slug>.cards.yaml`. The cards show only on the homelab copy of the site
+(`NEXT_PUBLIC_CARDS=1`); the public build ignores them. Progress lives in the
+reader's browser, so there is no sign-in. The build fails on a malformed card,
+a repeated `id`, or a fix-the-bug card in a language this site cannot run.
+
+```yaml
+cards:
+  - id: front-insert          # unique in the deck; the full id is <site>/<post slug>/<id>
+    type: basic
+    front: Why does inserting at index 0 cost O(n)?
+    back: Every element after it moves one slot along.
+```
+
+| `type` | Fields |
+|---|---|
+| `basic` | `front`, `back` |
+| `reversed` | `front`, `back`; reviewed both ways |
+| `cloze` | `text` with each gap in `{{double braces}}` |
+| `type-answer` | `prompt`, `answer`, `accept` (other right answers), `explain` |
+| `predict-output` | `prompt`, `language`, `code`, `output`, `explain` |
+| `find-bug` | `prompt`, `language`, `code`, `line` (1-based), `fix`, `explain` |
+| `fix-bug` | `prompt`, `language`, `code` (with the bug), `fix`, `functionName`, `params`, `returns`, `tests`; `output`, `anyOrder` |
+
+Every card may also take `tags`. A `fix-bug` card runs the reader's code
+against `tests` (`- { args: [...], expected: ... }`); `params` are
+`{ name, type }` with `type` one of `int`, `int[]`, `bool`, `string`, and
+`returns` may also be `void`. Its `language` must be one of `javascript` or `typescript`: the blog runs them in the browser.
+See `posts/longhorn-distributed-storage.cards.yaml`.
+
+The full schema is `libs/frontend/content-kit/cards.schema.json` in the
+monorepo; point the YAML language server at it for completion.
+
 ## Local Preview
 
 To preview content locally, clone the private monorepo and run:
