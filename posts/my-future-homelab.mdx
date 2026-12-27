@@ -168,12 +168,12 @@ battery, but it should fill the one I have faster.
 
 <div className="dark:hidden">
 
-![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and a media NAS with four drive bays](/images/my-future-homelab/shelf.light.webp)
+![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and hard drives in a four-bay expansion on the ThinkPad, one bay filled](/images/my-future-homelab/shelf.light.webp)
 
 </div>
 <div className="hidden dark:block">
 
-![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and a media NAS with four drive bays](/images/my-future-homelab/shelf.webp)
+![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and hard drives in a four-bay expansion on the ThinkPad, one bay filled](/images/my-future-homelab/shelf.webp)
 
 </div>
 
@@ -194,26 +194,34 @@ cluster can't be managed until I rebuild it. The extra memory leaves room for a
 small control plane VM on the firewall box, and one of the workers becomes the
 third. It has to be three. With two, losing either one stops both.
 
-**A NAS for media, mostly hard drives.** The library is spread over four places
-today: Longhorn, the desktop VM, the ThinkPad and one 2 TB hard drive. I want it
-in one box. Films and shows are big files read from start to end, which hard
-drives handle well, and they cost much less per terabyte than SSDs. Most of it I
-can download again, so I'd spend on space before extra copies.
+**Hard drives on the ThinkPad, for media.** The library is spread over four
+places today: Longhorn, the desktop VM, the ThinkPad and one 2 TB hard drive. I
+want it in one. I was going to buy a NAS for that, but the ThinkPad already has
+an expansion with room for four hard drives. It's on all day anyway, so it can
+do the job without another box.
 
-The backups can move there too. That gets them out of the desktop, so one dead
-machine can't take a replica and the backups together. The two 4 TB SSDs in my
-drawer could hold those. Databases and app volumes stay on the NVMe drives in the
-cluster.
+I'd start with 8 TB in one bay and add drives as it fills. Films and shows are
+big files read from start to end, which hard drives handle well, and they cost
+much less per terabyte than SSDs. I can download most of it again, so I'd spend
+on space before extra copies. Before buying, I need to check that the bays take
+full-size 3.5" drives of 8 TB. Hard drives that big don't come in laptop size.
+
+The catch is that media goes down whenever the ThinkPad does. I can live with
+that for films.
+
+The backups get a second copy there too. The first stays on the desktop, so
+losing either machine still leaves one. Databases and app volumes stay on the
+NVMe drives in the cluster.
 
 The cost I can't see yet is power. Hard drives that spin all night come out of
-the battery, so the NAS goes in before I measure.
+the battery, so they go in before I measure.
 
 ## The order
 
 1. Find the causes. Compare the internet drops with the inverter's history, check the router's socket, adapter and cable, and read the firewall box's logs from that night.
 2. Add the solar charge controller.
 3. Put 16 GB in the firewall box and go to three control planes.
-4. Build the hard-drive NAS, then move the media and the backups.
+4. Put the first 8 TB drive on the ThinkPad, move the media there, and copy the backups to it.
 5. Measure a full month of power use.
 6. Decide on the Deye, the 16 kWh battery and the extra panels.
 
