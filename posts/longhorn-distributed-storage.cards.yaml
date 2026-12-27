@@ -1,0 +1,55 @@
+# Flashcards for "Longhorn: distributed storage for my homelab".
+# Format: see "Flashcards" in README.md.
+cards:
+  - id: what-is-longhorn
+    type: basic
+    front: What does Longhorn turn a node's local disks into?
+    back: Replicated block devices that pods use as ordinary PVCs.
+  - id: replica
+    type: reversed
+    front: What is a Longhorn replica?
+    back: A full, independent copy of a volume's data on one node's disk.
+  - id: faulted
+    type: cloze
+    text: A volume whose only replica was on a dead node is {{faulted}}; one that lost a copy but still serves is {{degraded}}.
+  - id: anti-affinity
+    type: basic
+    front: With two storage nodes, why is 2 the most replicas a volume can have?
+    back: Replica anti-affinity is strict, so each copy must sit on a different node.
+  - id: media-replicas
+    type: basic
+    front: Why does the media library run on a single replica?
+    back: Two copies of 400 GiB would fill most of a 1 TB disk to protect files that can be downloaded again.
+  - id: retain
+    type: type-answer
+    prompt: Which reclaimPolicy keeps a volume's data when its PVC is deleted?
+    answer: Retain
+  - id: remove-disk
+    type: basic
+    front: Longhorn's webhook refuses to remove a disk from a node. What comes first?
+    back: Disable scheduling on the disk and request eviction, wait for its replicas to move, then remove it from the manifest.
+    tags: [operations]
+  - id: replica-count
+    type: fix-bug
+    language: javascript
+    prompt: >-
+      replicasOn should give the number of replicas a volume can actually have:
+      the count it asks for, capped by the nodes that can hold one, since each
+      copy needs its own node.
+    code: |
+      function replicasOn(wanted, nodes) {
+        return Math.max(wanted, nodes);
+      }
+    fix: |
+      function replicasOn(wanted, nodes) {
+        return Math.min(wanted, nodes);
+      }
+    functionName: replicasOn
+    params:
+      - { name: wanted, type: int }
+      - { name: nodes, type: int }
+    returns: int
+    tests:
+      - { args: [2, 2], expected: 2 }
+      - { args: [3, 2], expected: 2 }
+      - { args: [1, 2], expected: 1 }
