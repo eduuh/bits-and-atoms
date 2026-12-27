@@ -1,0 +1,232 @@
+---
+title: My Future Homelab
+slug: my-future-homelab
+publishedAt: '2026-12-27'
+summary: >-
+  I went looking for a better inverter and ended up planning the whole lab. The
+  power system I'd build costs about KSh 400,000 and would take over twenty
+  years to pay for itself. The upgrades that matter most cost far less.
+image: /images/covers/my-future-homelab.webp
+imageLight: /images/covers/my-future-homelab.light.webp
+tags:
+  - Self-Hosted
+  - Infrastructure
+published: false
+status: draft
+series:
+  title: Home Lab
+  order: 15
+---
+
+I started with a simple question: what's the best inverter I can buy? I came
+out with a parts list for about KSh 400,000 and a good reason not to order it yet.
+
+The question came from a bad week. Between 18 and 22 December the internet link
+dropped 16 times, for under a minute each time. On the 23rd the firewall was
+down for most of a night. The same day my desktop fell off the network, and took
+a worker node and the media apps with it.
+
+I can't show that a bigger battery would have fixed any of it. So this is a plan
+for the whole lab, in the order I think it should happen.
+
+## Where it is today
+
+Three machines run the cluster: an AMD mini PC, a ThinkPad and a VM on my
+desktop. A fourth box, the Glovary, runs the firewall.
+[Homelab Hardware](/blog/homelab-hardware) has the details.
+
+![The back of the Glovary firewall box, with four ethernet ports](/images/Screenshot%202026-01-13%20at%2023.59.48.png)
+
+All of it runs off the house power system:
+
+| Part | Today |
+|---|---|
+| Panels | 4 × 625 W, 2.5 kW |
+| Inverter | Growatt SPF 3000TL HVM-24, 3 kW |
+| Battery | 2 × SRNE packs, 5.12 kWh at 24 V |
+
+![Four solar panels on low steel frames on a flat concrete roof, in two pairs](/images/solar-array-2026.jpg)
+
+It works. In ten measured days in August it covered over three quarters of the
+house. But three things are tight:
+
+- **The inverter wastes panels.** Its solar charger stops at about 1.2 kW, so
+  half the array has nowhere to go at noon.
+- **The battery lasts one night.** About seventeen hours at 250 W. I've had an
+  outage that ran three days.
+- **Single copies of important things.** There's one control plane. The backups
+  sit on one old hard drive, inside the desktop that also runs a worker.
+
+## What it would look like
+
+<div className="dark:hidden">
+
+![A flat-roofed house with eight solar panels in one string feeding a 6 kW inverter, a 16 kWh battery, the house and a homelab shelf, with the grid as a dashed last resort](/images/my-future-homelab/power.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![A flat-roofed house with eight solar panels in one string feeding a 6 kW inverter, a 16 kWh battery, the house and a homelab shelf, with the grid as a dashed last resort](/images/my-future-homelab/power.webp)
+
+</div>
+
+| Part | What I'd pick | Listed price (KSh) |
+|---|---|---|
+| Inverter | Deye SUN-6K-SG05LP1-EU-SM2, 6 kW | 110,000–140,000 |
+| Battery | Growatt HOPE 16.0LM-A1, 16 kWh | 225,970 |
+| Panels | 4 more Jinko 620–625 W | 45,000–66,000 |
+| **Total** | Before installation | **about 381,000–432,000** |
+
+These are prices from Kenyan shop sites, not quotes. The inverter range comes
+from general "Deye 6 kW" listings. I also haven't confirmed that the Deye and this
+Growatt battery talk to each other, so that's a question for the seller first.
+
+### Why not another Growatt
+
+I expected to buy one. The SPF 6000 ES Plus is on sale for KSh 52,930, less than
+half the price of the Deye.
+
+The problem is my panels. They're bifacial, so with light on the back they can
+push more current than their front rating says:
+
+| | Current |
+|---|---|
+| One of my panels, working, with rear gain | 16.88 A |
+| One of my panels, short circuit, with rear gain | 17.83 A |
+| Growatt SPF 6000 ES Plus, per input | 16 A |
+| Deye SM2, per input, working | 18 A |
+| Deye SM2, per input, short circuit | 27 A |
+
+Growatt's datasheet doesn't give a short-circuit limit at all. The Deye's does,
+and my panels fit under it. It's also rated below 30 dB.
+
+<Callout type="warning" title="The last three characters matter">
+
+The older SUN-6K-SG05LP1-EU takes only 13 A per input. The one that fits ends in
+**SM2**. I found a shop page with SM2 in its address that was selling a
+different, off-grid model.
+
+</Callout>
+
+### Why the panels have to change too
+
+The Deye tracks panels between 150 and 425 V. My four in series would make about
+164 V on paper, and less on a hot roof, which is too close to the bottom. Eight
+in one string make about 327 V, and 394 V with nothing connected. That fits.
+
+There's a catch in the photo above. My two pairs sit on separate frames, and
+they don't look like they're at the same angle. In one string, the panel getting
+the least light holds back the rest. All eight would need to face the same way.
+
+### What 16 kWh buys
+
+| | Today | Planned |
+|---|---|---|
+| Battery | 5.12 kWh | 16 kWh |
+| Usable, stopping at 15% | 4.35 kWh | 13.6 kWh |
+| Overnight, at 250 W | 17 hours | 54 hours |
+| A normal 6.3 kWh day, no sun at all | 0.7 days | 2.2 days |
+
+Even in bad weather the panels make something, so a three-day outage stops
+being scary.
+
+### Could I keep the old batteries?
+
+Two 24 V packs in series make 48 V, so I hoped so. SRNE's manual only shows them
+wired in parallel. It never mentions series.
+
+Each pack has its own protection circuit. In series, if one pack disconnects,
+its switch can face the voltage of the whole bank. I don't know if it's built for
+that, and I'm not going to find out by trying. I'd need SRNE to say yes in writing.
+
+## The part that stopped me
+
+In those ten August days I bought 17.4 kWh from the grid. At KSh 26 a unit that's
+about KSh 1,360 a month.
+
+So if the new system took my grid use to zero, it would pay for itself in **over
+twenty years**.
+
+That doesn't make it a bad idea. It makes it a resilience purchase. I'd be
+paying for quiet nights during long outages, and I should say so instead of
+calling it savings.
+
+There's also a hole in my numbers. They're from August, and the lab has grown
+since. I want a month of fresh readings before I size anything this expensive.
+
+## The cheaper fix
+
+The bottleneck today is the inverter's solar charger. A second charge controller
+gets around it: one pair of panels stays on the inverter, the other charges the
+battery directly.
+
+I found suitable ones in Nairobi from **KSh 13,600 to KSh 34,900**. That's less
+than a tenth of the big system, and it uses panels I already own. It won't add
+battery, but it should fill the one I have faster.
+
+## The lab itself
+
+<div className="dark:hidden">
+
+![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and hard drives in a four-bay expansion on the ThinkPad, one bay filled](/images/my-future-homelab/shelf.light.webp)
+
+</div>
+<div className="hidden dark:block">
+
+![Two shelves of homelab machines with planned additions outlined in green: a 16 GB memory stick and hard drives in a four-bay expansion on the ThinkPad, one bay filled](/images/my-future-homelab/shelf.webp)
+
+</div>
+
+Green is what's new. It's only two things.
+
+**No UPS.** I had one on the list for the internet router, because of those short
+drops. But the house already has a big battery and an inverter, which is what a
+UPS is. If the router restarts when the inverter switches source, there are free
+things to check first: that the router is plugged into a socket the inverter
+feeds, and that the inverter is on its fastest switching setting. It could also
+just be a bad power adapter or cable. I haven't proved any of these yet.
+
+**16 GB for the firewall box.** It has 8 GB, with about 1.5 GB free. There's one
+memory slot, so the old stick comes out.
+
+**Three control planes.** Today the AMD box is the only one. If it dies, the
+cluster can't be managed until I rebuild it. The extra memory leaves room for a
+small control plane VM on the firewall box, and one of the workers becomes the
+third. It has to be three. With two, losing either one stops both.
+
+**Hard drives on the ThinkPad, for media.** The library is spread over four
+places today: Longhorn, the desktop VM, the ThinkPad and one 2 TB hard drive. I
+want it in one. I was going to buy a NAS for that, but the ThinkPad already has
+an expansion with room for four hard drives. It's on all day anyway, so it can
+do the job without another box.
+
+I'd start with 8 TB in one bay and add drives as it fills. Films and shows are
+big files read from start to end, which hard drives handle well, and they cost
+much less per terabyte than SSDs. I can download most of it again, so I'd spend
+on space before extra copies. Before buying, I need to check that the bays take
+full-size 3.5" drives of 8 TB. Hard drives that big don't come in laptop size.
+
+The catch is that media goes down whenever the ThinkPad does. I can live with
+that for films.
+
+The backups get a second copy there too. The first stays on the desktop, so
+losing either machine still leaves one. Databases and app volumes stay on the
+NVMe drives in the cluster.
+
+The cost I can't see yet is power. Hard drives that spin all night come out of
+the battery, so they go in before I measure.
+
+## The order
+
+1. Find the causes. Compare the internet drops with the inverter's history, check the router's socket, adapter and cable, and read the firewall box's logs from that night.
+2. Add the solar charge controller.
+3. Put 16 GB in the firewall box and go to three control planes.
+4. Put the first 8 TB drive on the ThinkPad, move the media there, and copy the backups to it.
+5. Measure a full month of power use.
+6. Decide on the Deye, the 16 kWh battery and the extra panels.
+
+I started at number six. Nothing from that bad week says it should come first.
+I still don't know why the firewall went down, and finding out costs nothing.
+
+[My Home Lab](/blog/my-home-lab) covers what runs on all of this, and
+[My Power System](/blog/my-power-backup-system) covers how the power side got here.
