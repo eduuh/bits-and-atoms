@@ -2,7 +2,7 @@
 title: Letting the Grid Carry the Washing Machine
 slug: inverter-grid-assist
 publishedAt: '2026-10-09'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-29'
 summary: >-
   I had Home Assistant switch my inverter to the grid whenever the house pulled
   hard, so the battery could sit out the washing machine. The inverter lied
@@ -19,6 +19,10 @@ series:
   title: Home Power
   order: 4
 changelog:
+  - date: '2026-12-29'
+    changes:
+      - Solar Assistant did not stop on 24 December. Its Pi had changed address, and I took it for gone
+      - My own bridge carries the readings and the mode changes since 27 December
   - date: '2026-12-24'
     changes:
       - Grid assist engages above 900 W after ten seconds
@@ -289,10 +293,14 @@ The reconciler restores on the same 200 V line.
 SBU can't stop one thing. Below 20% battery the inverter takes mains whatever
 the voltage. I'd rather that than the servers going down.
 
-<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+<Callout type="warning" title="Update, 29 December 2026: Solar Assistant is on its way out">
 
-I stopped running Solar Assistant today, and its Pi does something else now. It
-carried the load reading to Home Assistant and the mode change back to the
-inverter. Read this post as how it worked before that. The automations are still in the repo.
+Solar Assistant carried the load reading to Home Assistant and the mode change back to the
+inverter. I wrote here on 24 December that it had stopped. It hadn't. Its Pi had changed
+address, and I took it for gone.
+
+Since 27 December a bridge of my own does both jobs, with the same entities, so the
+automations needed no edits. It accepts two settings, output source priority and charger
+source priority, and reads each change back from the inverter.
 
 </Callout>

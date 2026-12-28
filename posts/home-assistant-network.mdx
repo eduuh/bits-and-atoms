@@ -2,7 +2,7 @@
 title: Home Assistant on a Segmented Network
 slug: home-assistant-network
 publishedAt: '2026-10-06'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-29'
 summary: >-
   Home Assistant lives on my trusted VLAN and the things it controls live on IoT.
   Getting a Zigbee stick, device discovery and the network's own health across
@@ -19,6 +19,10 @@ series:
   title: Home Assistant
   order: 1
 changelog:
+  - date: '2026-12-29'
+    changes:
+      - The MQTT broker moved to a Proxmox container on 27 December
+      - Solar Assistant did not stop on 24 December. Its Pi had changed address, and I took it for gone
   - date: '2026-12-24'
     changes:
       - The Pi that ran Solar Assistant and the MQTT broker has a different job now
@@ -185,7 +189,7 @@ The [solar post](/blog/home-assistant-solar-inverter) already put an MQTT broker
 in the middle of the house, with Home Assistant building entities from discovery
 messages. So `net-mqtt.sh` runs on Proxmox every 5 minutes and publishes to the
 same broker. No HACS, and no YAML edited inside HAOS. That broker ran on the
-Solar Assistant Pi, until I gave the Pi a different job on 24 December.
+Solar Assistant Pi until 27 December, when I moved it to a Proxmox container.
 
 | Source | Entities |
 |---|---|
@@ -243,9 +247,9 @@ A few things moved after this went up.
 - Surfshark came off OPNsense on 15 December. The VPN entities went with it.
   `net-mqtt.sh` now publishes empty discovery documents for them, which deletes
   them from Home Assistant.
-- I stopped running Solar Assistant on 24 December and gave its Pi a different job.
-  The MQTT broker was on it, so the MQTT part of this post describes the setup
-  before that.
+- The MQTT broker moved off the Solar Assistant Pi on 27 December. It runs in a Proxmox
+  container now, next to a bridge of mine that reads the inverter. Only the address changed
+  for `net-mqtt.sh`.
 
 Here's a day of the network entities in December, WAN against the VPN tunnel, before the tunnel went:
 

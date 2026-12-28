@@ -2,7 +2,7 @@
 title: Wiring Home Assistant Into My Solar Inverter
 slug: home-assistant-solar-inverter
 publishedAt: '2026-08-14'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-29'
 summary: >-
   A Growatt inverter, a Raspberry Pi running Solar Assistant, and Home Assistant
   on Proxmox. Bridging them took an MQTT broker, a form that silently discarded
@@ -18,6 +18,11 @@ series:
   title: Home Power
   order: 3
 changelog:
+  - date: '2026-12-29'
+    changes:
+      - Solar Assistant did not stop on 24 December. Its Pi had changed address, and I took it for gone
+      - My own bridge took over the inverter and the MQTT broker on 27 December
+      - The load shedding, the socket schedules and the freezer guard are gone
   - date: '2026-12-24'
     changes:
       - Solar Assistant stopped running on 24 December and its Pi has a different job now, so this post describes the setup before that
@@ -71,11 +76,20 @@ reads everything about my power system and changes one setting on purpose.
 
 ![Home Assistant showing the Growatt inverter with live sensor values](/images/ha-growatt-device.jpg)
 
-<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+<Callout type="warning" title="Update, 29 December 2026: Solar Assistant is on its way out">
 
-I stopped running Solar Assistant today, and the Pi does something else now. It was
-what talked to the inverter, and it ran the MQTT broker. Read the rest of this post
-as how it worked before that. The code is all still in my homelab repo.
+On 24 December I wrote here that Solar Assistant had stopped. It hadn't. The Pi had changed
+address, so its readings stopped arriving, and I took it for gone.
+
+I am phasing it out, though. On 27 December I moved the inverter's USB cable to a bridge of
+my own, in a Proxmox container, with the MQTT broker next to it. It publishes on the same
+topics, so Home Assistant kept its entities. In place of Solar Assistant's dashboard I
+have a page I vibe coded, `sun.eduuh.com`, with the power flow, charts and totals. It only
+opens on my home network. The solar forecast went with Solar Assistant.
+
+The same day I took out the load shedding, the socket schedules and the freezer guard. The
+guard that shuts the servers down stayed. Read the rest of this post as how it worked
+before that.
 
 </Callout>
 
@@ -470,7 +484,7 @@ My config-backup script never captured anything from Solar Assistant. This post
 used to end by saying so: the broker settings existed in exactly one place, on a
 Pi 5 I had not backed up, and fixing that was the next job.
 
-I stopped running Solar Assistant before I got to it. The automations, the templates and the guard are in git. The
-broker settings aren't, so the next broker gets set up by hand.
+I moved the broker off that Pi before I got to it. The new one is set up by a script in my
+homelab repo, along with the bridge.
 
 </Callout>

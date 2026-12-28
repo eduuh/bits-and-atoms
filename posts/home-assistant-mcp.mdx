@@ -2,7 +2,7 @@
 title: What the Model Can See
 slug: home-assistant-mcp
 publishedAt: '2026-10-14'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-29'
 summary: >-
   Home Assistant's MCP server let Claude read my house, but only the entities
   exposed to Assist. On a fresh install that was five, none of them about
@@ -190,10 +190,11 @@ sockets. That's ten I never chose, and a model that can switch off the freezer.
 
 </Callout>
 
-<Callout type="warning" title="Update, 24 December 2026: the Pi has a different job">
+<Callout type="warning" title="Update, 29 December 2026: Solar Assistant is on its way out">
 
-I stopped running Solar Assistant today, and the Pi it ran on does something else
-now. The inverter readings and the network numbers reached Home Assistant through
-the MQTT broker on that Pi. Read the list above as what the model could see then.
+The inverter readings and the network numbers reached Home Assistant through the MQTT
+broker on the Solar Assistant Pi. On 27 December I moved the broker to a Proxmox container,
+next to a bridge of my own that reads the inverter. The entity names stayed the same. The
+bridge accepts two settings, and Home Assistant's other inverter controls do nothing now.
 
 </Callout>
