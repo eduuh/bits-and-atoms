@@ -20,6 +20,9 @@ changelog:
   - date: '2026-12-29'
     changes:
       - The battery model is SR-EOS02B-24. The correction on 24 December was wrong
+      - Solar Assistant did not stop on 24 December. Its Pi had changed address, and I took it for gone
+      - My own bridge took over reading the inverter on 27 December
+      - Home Assistant no longer sheds loads
   - date: '2026-12-24'
     changes:
       - The inverter takes about 1.2 kW from the panels at most, not the full array
@@ -183,7 +186,7 @@ Adding monitoring changed what I know, not just what I can see.
 
 The inverter talked to a Raspberry Pi over USB; that published to MQTT; Home
 Assistant consumed it. Fifty-nine entities, none of which I had to read
-manually. That Pi got a different job on 24 December 2026. I wrote about the plumbing separately in
+manually. Since 27 December 2026 a small bridge of my own does the Pi's part. I wrote about the plumbing separately in
 [Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter).
 
 What it surfaced immediately: **I had been through a grid outage without
@@ -222,8 +225,9 @@ from 12 September to 29 November. No load, no solar, no battery. The array was
 up there the whole time, presumably making power, and I can't show you any of
 it. The feed came back on 30 November. I haven't found out why it stopped.
 
-I gave the Pi that read the inverter a different job on 24 December. The panels, the inverter
-and the battery don't need it.
+I'm phasing out Solar Assistant, the software on that Pi. On 27 December I moved the
+inverter's USB cable to a bridge I run in a Proxmox container, and the readings now go to
+a page I vibe coded, `sun.eduuh.com`. It only opens on my home network.
 
 </Callout>
 
@@ -238,10 +242,11 @@ Knowing that number turned out to matter for something other than comfort. The
 homelab runs on this inverter, so a long enough outage does not gently degrade.
 It drops a running hypervisor cold.
 
-So I built two things for a long outage. Home Assistant sheds loads in
+So I built two things for a long outage. Home Assistant shed loads in
 the order I would give them up, never the deep freezer, and a watchdog on the
 hypervisor shuts the servers down gracefully at 20%, while there is still an
-hour of margin. Both were built around Solar Assistant. An outage that ran **three days** is what made me build it. The
+hour of margin. Both were built around Solar Assistant. On 27 December I took the shedding out. The watchdog
+stayed, and reads the battery from my bridge. An outage that ran **three days** is what made me build it. The
 shedding ladder and the guard are in
 [Wiring Home Assistant Into My Solar Inverter](/blog/home-assistant-solar-inverter).
 

@@ -2,7 +2,7 @@
 title: Alerts That Wake the Right Person
 slug: who-gets-woken
 publishedAt: '2026-10-21'
-updatedAt: '2026-12-24'
+updatedAt: '2026-12-29'
 summary: >-
   One notify call in Home Assistant reached every phone in the house, which was
   right for a dying battery and wrong for everything else. Routing by severity,
@@ -19,6 +19,10 @@ series:
   title: Home Assistant
   order: 3
 changelog:
+  - date: '2026-12-29'
+    changes:
+      - The Pi still runs Gatus. On 24 December it had changed address, and I took it for gone
+      - The battery readings come from my own bridge since 27 December
   - date: '2026-12-24'
     changes:
       - Warning alerts go out at high priority, so a dozing phone gets them
@@ -215,9 +219,9 @@ minutes. Fifteen minutes with no heartbeat and Telegram says alerting is down.
 | anything else | Home Assistant |
 
 n8n runs in the cluster, so it catches Alertmanager dying, not the whole cluster
-dying. That case needs a checker outside both the cluster and Proxmox. The first one I
-built was Gatus on the Solar Assistant Pi, checking every minute. I gave that
-Pi a different job on 24 December. The battery readings came through it too, so
-read the 20% alert at the top as I built it before that.
+dying. That case needs a checker outside both the cluster and Proxmox. That's
+Gatus on the Solar Assistant Pi, checking every minute. The battery readings came
+through the same Pi until 27 December. Now they come from a bridge of my own, in a
+Proxmox container.
 
 </Callout>
