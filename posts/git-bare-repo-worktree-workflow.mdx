@@ -2,7 +2,7 @@
 title: The Git Bare Repo + Worktree Workflow I Use for Everything
 slug: git-bare-repo-worktree-workflow
 publishedAt: '2026-03-06'
-updatedAt: '2026-12-12'
+updatedAt: '2026-12-28'
 summary: >-
   How I replaced git clone with bare repos and worktrees, and built a CLI around it for tasks, tmux sessions, and zero-friction context switching.
 image: /images/git-bare-repo-worktree-workflow/cover.webp
@@ -22,7 +22,7 @@ keyTakeaways:
   - Tasks hold the context, so coming back to a worktree after a week costs nothing
 repos:
   dotfiles: f377ae3
-  workspan: 2c0e6ae
+  workspan: b4cf8e8
 repo_paths:
   dotfiles:
     - .bin/wt
@@ -131,7 +131,7 @@ workspan task add "Update CI scripts"   # capture work the moment it shows up
 workspan task wip t12                   # mark what I'm on
 workspan task do t12                    # done the moment it's done
 workspan task doc t12                   # the long form: why, done-when, findings
-workspan next                           # ranked work across every project
+workspan next                           # ranked work here; --repo all for every project
 ```
 
 A task isn't tied to a branch. It can span two repos or outlive the branch it started on. Its doc holds what the old note's Goal, Decisions and Research sections did: why the work matters, what "done" means, what I found along the way.
@@ -146,11 +146,11 @@ A daily `refresh-all` job fetches, fast-forwards and rebuilds my managed worktre
 
 ## The daily flow
 
-Morning starts with `workspan next`. The main worktrees are already fresh. When I'm picking up a feature, `wt add feat/new-thing` creates the worktree, `tat` opens it, and `workspan task add` captures the goal.
+Morning starts with `workspan next --repo all`. The main worktrees are already fresh. When I'm picking up a feature, `wt add feat/new-thing` creates the worktree, `tat` opens it, and `workspan task add` captures the goal.
 
 **The piece that makes the rest work: I don't context-switch. I just switch tmux windows.** The other branch is exactly where I left it. Same editor state, same terminal history, same uncommitted changes. When I switch back, `workspan discover` reminds me what I was doing.
 
-End of day, `workspan task` shows me everything open. I check off what's done and add anything I discovered. When a branch is done: merge, then `wt cleanup`. It checks the PR merged and removes the worktree, the branch and the tmux window. Clean.
+End of day, `workspan task --all --repo all` shows me everything open. I check off what's done and add anything I discovered. When a branch is done: merge, then `wt cleanup`. It checks the PR merged and removes the worktree, the branch and the tmux window. Clean.
 
 ## The personal-notes repo
 
