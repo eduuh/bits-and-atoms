@@ -2,7 +2,7 @@
 title: My Home Lab
 slug: my-home-lab
 publishedAt: '2026-01-13'
-updatedAt: '2026-12-25'
+updatedAt: '2026-12-26'
 summary: >-
   A tour of my Kubernetes homelab on Talos Linux with GitOps and full
   observability.
@@ -16,7 +16,7 @@ series:
   title: Home Lab
   order: 2
 repos:
-  homelab: cea50c3
+  homelab: 12522d3
 repo_paths:
   homelab:
     - cluster/apps
@@ -26,6 +26,15 @@ repo_paths:
     - cluster/external-secrets
     - cluster/cert-manager
 changelog:
+  - date: '2026-12-26'
+    changes:
+      - GitHub Actions runners for my repos run in the cluster
+      - A coding laptop in the browser, at laptop.eduuh.com
+      - The dashboard has a fifth page, Firewall
+      - The ThinkPad's media volume is 250 GiB
+      - The script for the worker VM now gives it 32 GiB of RAM
+    retired:
+      - "The ThinkPad's media volume, `/media-thinkpad`, was 400 GiB."
   - date: '2026-12-25'
     changes:
       - A dashboard I built, Activity, replaced Glance
@@ -102,7 +111,7 @@ My cluster runs on three nodes today: a bare metal AMD mini PC, a VM on my deskt
 | intel-w-desktop (VM on my desktop) | Worker | 8 vCPU | 15.6 GiB | 951 GiB |
 | intel-w-lenovothinkpad | Worker | 8 threads | 31 GiB | 500 GiB |
 
-The AMD box sits at `10.10.0.200` and runs the control plane on its own. One worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. The other is a ThinkPad at `10.10.0.202`, wired, because Talos has no Wi-Fi. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
+The AMD box sits at `10.10.0.200` and runs the control plane on its own. One worker is a Talos VM on my desktop, bridged onto the LAN at `10.10.0.201`. The other is a ThinkPad at `10.10.0.202`, wired, because Talos has no Wi-Fi. The script that builds the desktop VM now gives it 32 GiB, up from 16, to make room for CI runners. [Homelab Hardware](/blog/homelab-hardware) has the rest: the Glovary Proxmox host, what each box cost and what the lab draws.
 
 The network is segmented. A MikroTik hEX RB750Gr3 sits behind OPNsense and splits one trunk into LAN (`10.10.0.0/24`) and IoT VLAN 30 (`10.30.0.0/24`) ports. An unmanaged switch carries that trunk to it.
 
@@ -146,7 +155,8 @@ When I want to deploy something new, I commit YAML to the repo and push. Flux ha
 My own apps get there two ways. A merge builds them in CI, pushes them to GHCR
 and commits the new image digest here. From my laptop, a script builds them,
 pushes them to the registry inside the cluster and commits the digest the same
-way. Either way the deploy is a commit. How that works is in
+way. Either way the deploy is a commit. The GitHub Actions runners for my repos
+run as pods on the two workers. How the deploy from my own machine works is in
 [Deploying From My Laptop Without Breaking GitOps](/blog/deploy-from-laptop-without-breaking-gitops).
 
 ## Networking
@@ -172,7 +182,7 @@ All HTTP traffic flows through [ingress-nginx](https://kubernetes.github.io/ingr
 with no login of their own sit behind it at the ingress: nginx asks Authentik
 before it passes a request on. That covers Longhorn, Prometheus, Alertmanager,
 NetAlertX, the network view, Paperless-GPT, Sonarr, Bazarr and the dashboard. MeTube, OpenSEO,
-Postiz and Scriberr sit behind it too. Paperless, Karakeep and Nextcloud have an
+Postiz, Scriberr, the MT5 pages and a coding laptop sit behind it too. Paperless, Karakeep and Nextcloud have an
 Authentik sign-in button instead, over OIDC.
 
 The ingress only guards the front door. Any pod could still call those apps
@@ -236,7 +246,7 @@ Downloads land on a 400 GiB volume with organized directories:
 
 This enables hardlinks. When Sonarr moves a completed download, it's instant. No extra disk space used.
 
-The library also has three more places to grow: `/media-vm`, a 300 GiB volume on the desktop VM, `/media-thinkpad`, 400 GiB on the ThinkPad, and `/archive`, the 2 TB HDD. Sonarr and Radarr can import onto any of them, and Jellyfin reads all four. Those three are separate disks, so a file going there is a real copy, not a hardlink.
+The library also has three more places to grow: `/media-vm`, a 300 GiB volume on the desktop VM, `/media-thinkpad`, 250 GiB on the ThinkPad, and `/archive`, the 2 TB HDD. Sonarr and Radarr can import onto any of them, and Jellyfin reads all four. Those three are separate disks, so a file going there is a real copy, not a hardlink.
 
 ### Productivity
 
@@ -263,6 +273,7 @@ The library also has three more places to grow: `/media-vm`, a 300 GiB volume on
 |---------|------|
 | Activity | My own dashboard: what's running, every app's status, and the health of the cluster |
 | [IT-Tools](https://github.com/CorentinTh/it-tools) | Developer utilities collection |
+| Laptop | VS Code and a terminal in the browser, an experiment |
 | [Excalidraw](https://excalidraw.com/) | Whiteboard sketches |
 | [draw.io](https://www.drawio.com/) | Diagrams |
 | [NetAlertX](https://netalertx.com/) | Every device on the LAN, and who just showed up |
@@ -276,11 +287,12 @@ I replaced Glance with a page of my own on 25 December. It opens on what the hom
 
 ![The Activity page on 25 December 2026: the internet, three machines and the backup disk drawn on a desk with their load, nothing running, the apps using the most CPU, and a day of git changes as dots](/images/homelab-activity-dashboard/activity.webp)
 
-It has four pages:
+It has five pages:
 
-- **Apps**: all 55 apps with a day of uptime each, a search box and a filter by machine
-- **Activity**: what's running, what got deployed, internet use, and every job from the last 24 hours
+- **Apps**: all 56 apps with a day of uptime each, a search box and a filter by machine
+- **Activity**: what's running, what got deployed, and every job from the last 24 hours
 - **Media**: what's new, what's coming up and what has downloaded
+- **Firewall**: internet use for the whole home, and new devices on the network
 - **Health**: alerts, machines, backups, volumes, Flux and certificates
 
 ![The Health page on 25 December 2026: seven green lamps, 55 apps up, CPU, memory and disk for three machines, the age of eight backups, 41 healthy volumes and two certificates](/images/homelab-activity-dashboard/health.webp)
@@ -337,6 +349,7 @@ Custom Grafana dashboards on top: internet bandwidth usage, up- and down-speeds 
 | draw.io | diagrams.eduuh.com | Diagrams |
 | IT-Tools | tools.eduuh.com | Developer utilities |
 | Activity | activity.eduuh.com | Dashboard |
+| Laptop | laptop.eduuh.com | Coding in the browser |
 | Authentik | auth.eduuh.com | Sign-in |
 | NetAlertX | netalertx.eduuh.com | LAN devices |
 | Network view | network.eduuh.com | Network map |

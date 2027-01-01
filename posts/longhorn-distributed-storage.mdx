@@ -2,7 +2,7 @@
 title: 'Longhorn: distributed storage for my homelab'
 slug: longhorn-distributed-storage
 publishedAt: '2026-02-22'
-updatedAt: '2026-12-25'
+updatedAt: '2026-12-26'
 summary: How I use Longhorn for distributed block storage across my Kubernetes homelab. Replication, disk tags, GitOps management, and what happens when a node disappears.
 image: /images/covers/longhorn-distributed-storage.webp
 imageLight: /images/covers/longhorn-distributed-storage.light.webp
@@ -15,12 +15,19 @@ series:
   title: Home Lab
   order: 3
 repos:
-  homelab: 9201d03
+  homelab: 12522d3
 repo_paths:
   homelab:
     - cluster/storage
     - docs/storage.md
 changelog:
+  - date: '2026-12-26'
+    changes:
+      - Added the `longhorn-local` StorageClass, for CI runner caches on the ThinkPad
+      - New volumes in the default class keep a copy on the node the app runs on
+      - The ThinkPad's media volume is 250 GiB
+    retired:
+      - "The ThinkPad's media volume was 400 GiB."
   - date: '2026-12-25'
     changes:
       - The ThinkPad holds replicas now, on a 500 GiB disk
@@ -120,15 +127,18 @@ This is declarative infrastructure. Flux applies it, Longhorn enforces it. If so
 
 Longhorn can tag disks and let a StorageClass pick which tags a volume's replicas must land on. All three of my disks are NVMe, so they carry the same two tags, `nvme` and `fast`, and no StorageClass filters on them yet. A slower, bigger disk did join the lab, a 2 TB HDD, but not Longhorn. It sits in my desktop, station. Station hosts the worker VM but isn't a cluster node itself.
 
-What I do split on is replica count. I run five Longhorn StorageClasses:
+What I do split on is replica count. I run six Longhorn StorageClasses:
 
 | StorageClass | Replicas | Used for |
 |--------------|----------|----------|
 | `longhorn` (default) | 2 | Databases and app data: Postgres, Immich, configs |
-| `longhorn-single` | 1 | Data I can rebuild: my image registry and Scriberr's Whisper environment |
+| `longhorn-single` | 1 | Data I can rebuild: my image registry, Scriberr's Whisper environment and CI runner volumes |
+| `longhorn-local` | 1 | CI runner caches on the ThinkPad, held on the node the pod runs on (`strict-local`) |
 | `longhorn-media` | 1 | The 400 GiB media library, which is re-downloadable |
 | `longhorn-media-vm` | 1 | 300 GiB more media, pinned to `intel-w-desktop` by a node tag |
-| `longhorn-media-thinkpad` | 1 | 400 GiB of media, pinned to the ThinkPad the same way |
+| `longhorn-media-thinkpad` | 1 | 250 GiB of media, pinned to the ThinkPad the same way |
+
+New volumes in the default class also keep one of their copies on the node the app runs on (`dataLocality: best-effort`), so reads stay off the network. Older volumes don't get that unless I set it on each one.
 
 The default class used to delete a volume along with its PVC, and the Immich library sat on it. It's set to `Retain` now, like `longhorn-media`, so deleting a PVC leaves the data behind.
 

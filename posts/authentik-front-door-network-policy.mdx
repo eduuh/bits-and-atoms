@@ -2,7 +2,7 @@
 title: The Login Was on the Front Door
 slug: authentik-front-door-network-policy
 publishedAt: '2026-12-18'
-updatedAt: '2026-12-25'
+updatedAt: '2026-12-26'
 image: /images/covers/authentik-front-door-network-policy.webp
 imageLight: /images/covers/authentik-front-door-network-policy.light.webp
 summary: >-
@@ -18,7 +18,7 @@ series:
   title: Home Lab
   order: 13
 repos:
-  homelab: 9201d03
+  homelab: 12522d3
 repo_paths:
   homelab:
     - cluster/security
@@ -52,8 +52,8 @@ login was on the front door. The back door was the Service.
 Authentik guards apps in two ways here. Apps with no login of their own sit
 behind forward auth: ingress-nginx asks Authentik before it passes a request
 on. That covers Longhorn, Prometheus, Alertmanager, NetAlertX, my network view,
-Paperless-GPT, Sonarr, Bazarr, MeTube, OpenSEO and my dashboard. Postiz, Scriberr and two of my
-own web apps sit behind it too. Paperless, Karakeep and Nextcloud get a "Sign in
+Paperless-GPT, Sonarr, Bazarr, MeTube, OpenSEO and my dashboard. Postiz, Scriberr, the MT5 pages, a coding
+laptop and two more of my own web apps sit behind it too. Paperless, Karakeep and Nextcloud get a "Sign in
 with Authentik" button over OIDC instead.
 
 Forward auth only runs on the ingress. Every one of those apps also has a
