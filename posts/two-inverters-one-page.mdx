@@ -175,6 +175,28 @@ a broken page can do is look wrong.
 `control` holds the MQTT broker's password, and whoever has that can change the inverters. So it's
 pinned to a commit, and I move the pin by hand. It's three places to edit each time. Worth it.
 
+## I haven't found the SRNE's ceiling yet
+
+The Growatt never takes more than about 1.2 kW of solar. I had four 625 W panels on it, 2.5 kW in
+all, and it left half of that on the roof. On 1 January I moved those four to the SRNE, all in
+series.
+
+The next day the page showed this:
+
+| SRNE, 2 January 2027 | Solar |
+|---|---|
+| Highest reading | 2,614 W |
+| Time above 2,300 W | about 20 seconds |
+| Best 5 minutes | 1,737 W |
+
+So it can take everything the panels have, for a moment. I can't say yet that it can hold it. The
+power went up and down all day, which looks like clouds. A ceiling looks like a flat line at noon.
+
+It must have one. I couldn't find a datasheet for the HF2440S130-H. The nearest model I found, the
+[HF2430S80-H](https://www.srnesolar.com/userfiles/files/2023/07/18/SRNE_HF%20series_HV_EU_solar%20charge%20inverter_datasheet_2%281%29.pdf),
+takes 4,000 W of panels but only 13 A from them. My panels are rated 15.29 A. If mine has that same
+limit, it stops at about 2.1 kW. One clear day with room in the battery will tell.
+
 ## It doesn't know the weather
 
 The page predicts today's and tomorrow's solar from the last 14 days. There's no forecast service
