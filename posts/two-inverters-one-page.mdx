@@ -1,0 +1,236 @@
+---
+title: Two Inverters, One Page, and a Battery Current That Lied
+slug: two-inverters-one-page
+publishedAt: '2027-01-02'
+summary: >-
+  I replaced Solar Assistant with my own USB reader and a web page, then plugged
+  in a second inverter of another make. One answer in five came back damaged,
+  the battery claimed 4.3 A it never had, and the grid supplied 24 W that did
+  not exist. Here is how inverter-view works and what it refuses to do.
+tags:
+  - Infrastructure
+  - Smart Home
+  - Solar
+published: false
+status: draft
+series:
+  title: Home Power
+  order: 6
+repos:
+  inverter-view: c78a152
+repo_paths:
+  inverter-view:
+    - reader/inverter_bridge.py
+    - control
+    - web/src/core/predict.ts
+    - web/src/drivers
+    - web/src/pages
+    - install/README.md
+---
+
+On New Year's Day I read my second inverter for the first time. It told me the battery was
+charging. There was no sun and no grid.
+
+The first inverter is a Growatt SPF 3000TL HVM-24. The second is an SRNE HF2440S130-H. They come
+from different makers, speak different registers, and disagree about which way positive is. I
+wanted both on one page.
+
+That page is part of [inverter-view](https://github.com/eduuh/inverter-view). It reads the
+inverters over USB, keeps the history, draws it, and can change their settings. I run it at home
+in place of Solar Assistant's dashboard.
+
+![The demo's overview: two inverters, their power added up, and where it flows in each](/images/two-inverters-one-page/overview.png)
+
+That's the demo, a made-up house. Mine only opens on my own network.
+
+## The parts
+
+```d2
+direction: right
+
+inv: "Inverters and batteries"
+reader: "reader\nPython, every 5 s"
+store: "VictoriaMetrics\nhistory"
+page: "web\nReact page"
+broker: "MQTT broker"
+control: "control\nPython service"
+
+inv -> reader: "USB"
+reader -> store: "readings"
+store -> page: "queries"
+reader <-> broker: "readings, commands"
+broker <-> control
+page -> control: "change a setting\n(signed in)"
+```
+
+| Part | What it does |
+|---|---|
+| `reader` | Reads Growatt SPF and SRNE inverters, and SRNE batteries, over USB |
+| `web` | The page: now, charts, totals, batteries, settings, automations, payback |
+| `control` | Passes setting changes to the inverter and runs the automations |
+| `proxmox` | Puts the readers and the broker in one small container |
+
+The Python has nothing to install. The page is React and TypeScript with no other libraries.
+
+The repo is a fork of [growatt_exporter](https://github.com/infertux/growatt_exporter), a C program
+that reads a Growatt for Prometheus. That's still in there and still works by itself. The page
+lived in my homelab repo until 30 December. I moved it over, and 39 pull requests went in over the
+next four days. That's a lot of change for something that can switch my house's power.
+
+## Pages don't know what a Growatt is
+
+The pages only know names like `loadPower` and `charge`. A driver says where one make of inverter
+keeps those, and a source fetches them. No page ever sees a metric name.
+
+So the SRNE driver is mostly this:
+
+```ts
+export const srne: InverterDriver = {
+  id: "srne",
+  name: "SRNE",
+  ...solarAssistant,
+  metrics: { ...solarAssistant.metrics, chargeTenths: "solar_state_of_charge_estimate" },
+```
+
+The rest of that file is the labels for the Inverter page.
+
+The reader publishes on the topics Solar Assistant used. Home Assistant was already listening to
+those, so it kept its entities.
+
+## Four things the SRNE told me that weren't true
+
+The driver was easy. The reader wasn't.
+
+**One answer in five was damaged.** Some of them had a correct checksum and were still wrong: a
+block of nothing but zeros, or a battery charge of 31881%. A checksum only proves the bytes
+arrived as sent. So the reader checks that each block makes sense, and asks again, up to five
+times. Settings are stricter. One counts only when three answers agree, or when one matches the
+last value I trusted.
+
+**The battery current looked backwards.** It wasn't. SRNE's own document says discharge is
+positive, but I saw the inverter claim a charge with nothing to charge from and turned the sign
+round. Then I measured it with the grid on. The raw current was -99 A while the grid charger gave
+97 A, and the battery's voltage was climbing. SRNE was right. I turned it back.
+
+What fooled me was the next one. **The inverter always claims 4.3 A more into the battery than
+there is**, at rest and in use. On a 24 V battery that's about 112 W of charging that never
+happened. First I only zeroed it at night with the grid off. Now the reader takes 4.3 A off every
+reading, because the error is always there.
+
+Then the grid. The page said "Running on grid" for hours with no load on the SRNE. It doesn't
+report grid watts, so the reader multiplies volts by amps, and the smallest current it can report
+is 0.1 A. At 237 V that's 24 W. My page ignored anything up to 20. The main meter had 4.5 W for
+the whole house at that moment, so now 0.1 A counts as nothing.
+
+That last fix has a cost. A real draw that small shows as 0 W too. I'll take that.
+
+## When the charge is a guess, say nothing
+
+This one isn't about a pretty chart. A script in my house
+[shuts the servers down](/blog/home-assistant-solar-inverter) when the battery runs low.
+
+Without a working cable to its battery, the SRNE doesn't stop reporting a charge. It estimates
+one. Badly. With no load on it, the number fell 1% every 10 seconds.
+
+It does raise fault 58 when that happens. So while fault 58 is up, the reader publishes no charge
+at all. A missing number is annoying. A made-up number that powers off my servers is worse.
+
+Same rule in the other direction: the SRNE only gives whole percents, and the page shows a decimal
+that I estimate from the battery's power. That estimate has its own topic. Nothing that makes a
+decision reads it.
+
+## Automations you can play back
+
+An automation is a tree of yes and no questions that ends in a setting, an alert, or nothing. Each
+inverter is a moving line through the tree, so I can see which branch it's on right now.
+
+![An automation in the demo: a low battery as a tree of questions, with the last 24 hours below it](/images/two-inverters-one-page/automations.png)
+
+The slider at the bottom runs the last 24 hours through the tree and lists when it would have
+acted. So a bad rule gets to misbehave yesterday, before I let it loose tonight.
+
+With `control` running they're real, and each one has to be turned on. Then the limits matter:
+
+| Limit | Value |
+|---|---|
+| Changes to one setting of an inverter | 12 in 24 hours |
+| Between tries | 5 minutes |
+| After tries that keep failing | up to an hour |
+| The same alert again | 30 minutes |
+| A reading is missing or old | do nothing |
+
+My first version of those limits didn't hold. The daily count was read from the log, so a busy log
+pushed old changes out of it. The five minute gap was kept with the current answer, so a reading
+that flickered reset it. Both now live in the saved file, per setting.
+
+"Do nothing" had a hole in it too. If a reader dies, the low battery alert goes quiet with it. So
+`control` sends its own alert after 5 minutes without a reading. It can't tell me when `control`
+itself is down. Something outside has to watch that.
+
+## The page deploys itself, the service doesn't
+
+A merge to `master` builds the page, and Flux puts it on my cluster. I'm fine with that. The worst
+a broken page can do is look wrong.
+
+`control` holds the MQTT broker's password, and whoever has that can change the inverters. So it's
+pinned to a commit, and I move the pin by hand. It's three places to edit each time. Worth it.
+
+## I haven't found the SRNE's ceiling yet
+
+The Growatt never takes more than about 1.2 kW of solar. I had four 625 W panels on it, 2.5 kW in
+all, and it left half of that on the roof. On 1 January I moved those four to the SRNE, all in
+series.
+
+The next day the page showed this:
+
+| SRNE, 2 January 2027 | Solar |
+|---|---|
+| Highest reading | 2,614 W |
+| Time above 2,300 W | about 20 seconds |
+| Best 5 minutes | 1,737 W |
+
+So it can take everything the panels have, for a moment. I can't say yet that it can hold it. The
+power went up and down all day, which looks like clouds. A ceiling looks like a flat line at noon.
+
+It must have one. I couldn't find a datasheet for the HF2440S130-H. The nearest model I found, the
+[HF2430S80-H](https://www.srnesolar.com/userfiles/files/2023/07/18/SRNE_HF%20series_HV_EU_solar%20charge%20inverter_datasheet_2%281%29.pdf),
+takes 4,000 W of panels but only 13 A from them. My panels are rated 15.29 A. If mine has that same
+limit, it stops at about 2.1 kW. One clear day with room in the battery will tell.
+
+## It doesn't know the weather
+
+The page predicts today's and tomorrow's solar from the last 14 days. There's no forecast service
+and nothing leaves the house. Tomorrow is a usual day, and a storm on its way changes nothing.
+
+It also learns from what the panels were used for. If the battery is full by noon, the sun it
+turned away never gets counted. Another panel shows what it expected beside what I got, and I
+haven't run long enough on both inverters to say how good it is.
+
+## What I wouldn't trust yet
+
+- I've tried it on one Growatt and one SRNE. Another model may keep things in other registers.
+- I still have to compare the SRNE's load with its own screen.
+- The page has no login. Changing a setting needs one, and you have to put it in front of
+  `control` yourself. Keep the page on your own network.
+- A stuck USB cable gives no error, so the reader now reopens the port after 30 seconds of silence.
+  The tests pass. I haven't tried it with a real stuck cable.
+
+Changing the output priority can also cut the power for a moment. The page asks first.
+
+## Try it
+
+You don't need an inverter for the demo:
+
+```bash
+git clone https://github.com/eduuh/inverter-view
+cd inverter-view/web
+npm ci
+npm run dev
+```
+
+That opens the made-up house from the pictures. For a real one, the
+[install guide](https://github.com/eduuh/inverter-view/blob/master/install/README.md) covers Docker,
+plain Linux, Proxmox and Kubernetes. Stop whatever reads your inverter first. Only one program can
+have the cable.
+
+The SRNE's output priority once read 3. That's in no document I can find. I left it unnamed.
